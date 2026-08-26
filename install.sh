@@ -57,18 +57,17 @@ else
     fi
 fi
 
-echo -e "\n${YELLOW}[3/4] Configuring isolated Python environment...${RESET}"
+echo -e "\n${YELLOW}[3/4] Configuring isolated Python environment and installing launcher package...${RESET}"
 python3 -m venv "${INSTALL_DIR}/venv"
 "${INSTALL_DIR}/venv/bin/pip" install --upgrade pip setuptools wheel
-"${INSTALL_DIR}/venv/bin/pip" install portablemc
+"${INSTALL_DIR}/venv/bin/pip" install "${INSTALL_DIR}"
 
 BIN_PATH="/usr/local/bin/mcl"
 echo -e "\n${YELLOW}[4/4] Creating global 'mcl' command wrapper at ${BIN_PATH}...${RESET}"
 cat << 'EOF' > "${BIN_PATH}"
 #!/bin/bash
 # Global MCL Launcher execution wrapper
-export PYTHONPATH="/opt/mcl:${PYTHONPATH}"
-exec /opt/mcl/venv/bin/python3 -m mcl_launcher.cli "$@"
+exec /opt/mcl/venv/bin/mcl "$@"
 EOF
 
 chmod 755 "${BIN_PATH}"
