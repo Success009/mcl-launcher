@@ -3,6 +3,27 @@ import sys
 import tty
 import termios
 import subprocess
+import shutil
+
+def open_file_manager(target_dir):
+    """
+    Universally opens the target directory using the user's default desktop file manager
+    (xdg-open, nautilus, dolphin, nemo, thunar, etc.) without freezing the terminal.
+    """
+    env = os.environ.copy()
+    env.pop("XMODIFIERS", None)
+    env.pop("GTK_IM_MODULE", None)
+    env.pop("QT_IM_MODULE", None)
+
+    candidates = ["xdg-open", "nemo", "nautilus", "thunar", "caja", "dolphin", "pcmanfm"]
+    for cmd in candidates:
+        exe = shutil.which(cmd)
+        if exe:
+            try:
+                subprocess.Popen([exe, target_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+                return
+            except Exception:
+                continue
 
 def read_key():
     """
@@ -131,7 +152,7 @@ def render_split_pane(title, options, selected_idx, start_viewport, viewport_siz
         "  \033[1;32m[l]\033[0m Launch in Background" if selected_ver_display != "None" else "  [l] (Disabled - No local version)",
         "  \033[1;35m[Shift+L]\033[0m Launch in Foreground with logs" if selected_ver_display != "None" else "  [Shift+L] (Disabled - No local version)",
         "  \033[1;33m[r]\033[0m Rename this instance" if selected_ver_display != "None" else "  [r] (Disabled - No local version)",
-        "  \033[1;32m[f]\033[0m Open mods folder in Nemo" if selected_ver_display != "None" else "  [f] (Disabled - No local version)",
+        "  \033[1;32m[f]\033[0m Open mods folder" if selected_ver_display != "None" else "  [f] (Disabled - No local version)",
         "  \033[1;31m[d]\033[0m Delete this version from disk" if selected_ver_display != "None" else "  [d] (Disabled - No local version)",
         "  \033[1;34m[o]\033[0m Download/Install new version",
         "  \033[1;30m[x]\033[0m Exit Launcher"
@@ -157,7 +178,7 @@ def render_split_pane(title, options, selected_idx, start_viewport, viewport_siz
         
     print()
     print("\033[90m" + "-" * 80 + "\033[0m")
-    print("\033[90m[j/k] Navigate | [l] Launch (BG) | [Shift+L] Launch (Logs) | [f] Nemo Mods | [d] Delete | [o] Install | [x] Exit\033[0m")
+    print("\033[90m[j/k] Navigate | [l] Launch (BG) | [Shift+L] Launch (Logs) | [f] Mods Folder | [d] Delete | [o] Install | [x] Exit\033[0m")
     print("\033[90m" + "-" * 80 + "\033[0m")
     
     return start_viewport
@@ -536,7 +557,7 @@ def run_tui(local_versions, settings, save_callback):
                 continue
             selected_ver = options[selected]
             if isinstance(selected_ver, dict):
-                safe_folder_name = selected_ver["id"]
+                safe_folder_name = selected_ver.get("id", "default")
             else:
                 safe_folder_name = selected_ver.replace(":", "_")
             if settings.get("isolate_instances", True):
@@ -544,14 +565,7 @@ def run_tui(local_versions, settings, save_callback):
             else:
                 target_dir = os.path.join(minecraft_dir, "mods")
             os.makedirs(target_dir, exist_ok=True)
-            # WHY WE REMOVE INPUT VARIABLES IN THE ENVIRONMENT:
-            # We purge XMODIFIERS/GTK_IM_MODULE to completely prevent Nemo from inheriting raw input methods
-            # which could cause desktop-wide keyboard capture freezes on Linux Cinnamon and XFCE environments.
-            nemo_env = os.environ.copy()
-            nemo_env.pop("XMODIFIERS", None)
-            nemo_env.pop("GTK_IM_MODULE", None)
-            nemo_env.pop("QT_IM_MODULE", None)
-            subprocess.Popen(["/usr/bin/nemo", target_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=nemo_env)
+            open_file_manager(target_dir)
         elif key == 'delete':
             if not has_installed:
                 continue

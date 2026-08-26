@@ -1,0 +1,176 @@
+import os
+import sys
+import subprocess
+from mcl_launcher.instance_manager import prepare_instance
+from mcl_launcher.metadata_repair import repair_version_metadata
+
+def install_game_version(version_name, settings, minecraft_dir=None):
+    """
+    Downloads and installs a Minecraft version and its dependencies via PortableMC dry-run.
+    
+    WHY WE USE --dry FOR INSTALLATION:
+    Instead of launching the game process immediately, we pass the '--dry' flag to
+    PortableMC. This instructs it to resolve and download all libraries, assets, mod-loaders,
+    and client jars to disk without launching the JVM. This allows the user to pre-install
+    versions and return cleanly back to the menu screen without auto-starting the game.
+    """
+    if minecraft_dir is None:
+        minecraft_dir = os.path.expanduser("~/.minecraft")
+        
+    if isinstance(version_name, dict):
+        ver_id = version_name["version"]
+        inst_id = version_name["id"]
+        display_name = version_name["name"]
+    else:
+        ver_id = version_name
+        inst_id = version_name
+        display_name = version_name
+        
+    cmd = [sys.executable, "-m", "portablemc"]
+    
+    if settings.get("isolate_instances", True):
+        instance_dir = prepare_instance(inst_id, settings, minecraft_dir)
+        cmd += ["--work-dir", instance_dir]
+    else:
+        cmd += ["--work-dir", minecraft_dir]
+        
+    cmd += ["start", ver_id, "--dry"]
+    
+    # Purse standard input variables to avoid system freezes during subprocess run
+    launch_env = os.environ.copy()
+    launch_env.pop("XMODIFIERS", None)
+    launch_env.pop("GTK_IM_MODULE", None)
+    launch_env.pop("QT_IM_MODULE", None)
+    
+    print(f"\n\033[1;36m==================================================\033[0m")
+    print(f"\033[1;35m        DOWNLOADING & INSTALLING: {display_name}\033[0m")
+    print("\033[1;36m==================================================\033[0m\n")
+    print("Downloading all required assets, libraries, and loaders...")
+    
+    try:
+        subprocess.run(cmd, env=launch_env)
+        # Add to explicitly installed versions list
+        if "explicitly_installed" not in settings:
+            settings["explicitly_installed"] = [ ]
+            
+        exists = False
+        for item in settings["explicitly_installed"]:
+            item_ver = item["version"] if isinstance(item, dict) else item
+            if item_ver == ver_id:
+                exists = True
+                break
+        if not exists:
+            if isinstance(version_name, dict):
+                settings["explicitly_installed"].append(version_name)
+            else:
+                settings["explicitly_installed"].append({
+                    "name": ver_id,
+                    "version": ver_id,
+                    "id": inst_id.replace(":", "_")
+                })
+    except Exception as e:
+        print(f"\n\033[1;31mError during installation: {e}\033[0m")
+        print("Press any key to return...")
+        # Inline raw character read to pause
+        import tty, termios
+        fd = sys.stdin.fileno()
+        old_settings = termios.tcgetattr(fd)
+        try:
+            tty.setraw(fd)
+            sys.stdin.read(1)
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
+    """
+    Launches the Minecraft game process via PortableMC.
+    
+    WHY WE DETACH BACKGROUND PROCESSES (mode='background'):
+    If mode is background, we start the game with start_new_session=True and redirect
+    all standard streams to DEVNULL. This allows the launcher to exit immediately and
+    automatically close the terminal tab, freeing up the user's workspace without leaving
+    clutter, while Minecraft runs smoothly.
+    
+    WHY WE SUPPORT FOREGROUND (mode='foreground'):
+    If the user launches with Shift + L or uppercase L, we run the process in the foreground,
+    keeping the terminal open and piping all real-time console logs to stdout for easy debugging.
+    """
+    if minecraft_dir is None:
+        minecraft_dir = os.path.expanduser("~/.minecraft")
+        
+    if isinstance(version_name, dict):
+        ver_id = version_name["version"]
+        inst_id = version_name["id"]
+        display_name = version_name["name"]
+    else:
+        ver_id = version_name
+        inst_id = version_name
+        display_name = version_name
+        
+    # 1. Automatically heal any metadata issues (like the javaVersion/majorVersion bug)
+    repaired = repair_version_metadata(ver_id, minecraft_dir)
+    if repaired:
+        print(f"\033[1;33m[REPAIR] Fixed corrupted majorVersion metadata for {display_name} in-place.\033[0m")
+        
+    # 2. Assemble PortableMC execution command with correct argument positioning
+    cmd = [sys.executable, "-m", "portablemc"]
+    
+    # Global option '--work-dir' MUST come before 'start'
+    if settings.get("isolate_instances", True):
+        instance_dir = prepare_instance(inst_id, settings, minecraft_dir)
+        cmd += ["--work-dir", instance_dir]
+        print(f"\033[90m[SANDBOX] Game workspace isolated to: {instance_dir}\033[0m")
+    else:
+        cmd += ["--work-dir", minecraft_dir]
+        print(f"\033[90m[GLOBAL] Game workspace running globally at: {minecraft_dir}\033[0m")
+        
+    # Now append 'start' subcommand
+    cmd += ["start", ver_id]
+    
+    # Subcommand options MUST come after 'start'
+    username = settings.get("username", "success009")
+    cmd += ["-u", username]
+    
+    # Standard Offline UUID generation (Java equivalence)
+    import hashlib
+    import uuid
+    data = f"OfflinePlayer:{username}".encode("utf-8")
+    md5_bytes = bytearray(hashlib.md5(data).digest())
+    md5_bytes[6] = (md5_bytes[6] & 0x0f) | 0x30
+    md5_bytes[8] = (md5_bytes[8] & 0x3f) | 0x80
+    offline_uuid = str(uuid.UUID(bytes=bytes(md5_bytes)))
+    cmd += ["-i", offline_uuid]
+    
+    # JVM optimization and RAM allocation arguments
+    jvm_args = settings.get("jvm_args", "")
+    ram = settings.get("ram_allocation", "2G")
+    if ram:
+        ram_arg = f"-Xmx{ram}"
+        if jvm_args:
+            jvm_args = f"{ram_arg} {jvm_args}"
+        else:
+            jvm_args = ram_arg
+            
+    if jvm_args:
+        cmd += ["--jvm-args", jvm_args]
+        
+    # 3. Purge standard input method variables to completely bypass the Linux/Cinnamon keyboard lock bug
+    launch_env = os.environ.copy()
+    launch_env.pop("XMODIFIERS", None)
+    launch_env.pop("GTK_IM_MODULE", None)
+    launch_env.pop("QT_IM_MODULE", None)
+    
+    if mode == "background":
+        print(f"\033[1;32mLaunching {display_name} in background... Closing terminal tab.\033[0m")
+        # Start a detached daemon-like process and exit launcher immediately to close console tab
+        subprocess.Popen(cmd, env=launch_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
+        sys.exit(0)
+    else:
+        print(f"\033[1;32mLaunching {display_name} in foreground with real-time logs...\033[0m")
+        print()
+        try:
+            subprocess.run(cmd, env=launch_env)
+        except KeyboardInterrupt:
+            print("\n\033[1;31mGame launch interrupted by user.\033[0m")
+        except Exception as e:
+            print(f"\n\033[1;31mError running PortableMC process: {e}\033[0m")

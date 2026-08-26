@@ -1,0 +1,16 @@
+README.md
+setup.py
+mcl_launcher/__init__.py
+mcl_launcher/cli.py
+mcl_launcher/config.py
+mcl_launcher/instance_manager.py
+mcl_launcher/launcher.py
+mcl_launcher/metadata_repair.py
+mcl_launcher/tui.py
+mcl_launcher.egg-info/PKG-INFO
+mcl_launcher.egg-info/SOURCES.txt
+mcl_launcher.egg-info/dependency_links.txt
+mcl_launcher.egg-info/entry_points.txt
+mcl_launcher.egg-info/requires.txt
+mcl_launcher.egg-info/top_level.txt
+tests/test_mcl.py
