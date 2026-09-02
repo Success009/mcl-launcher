@@ -1,5 +1,5 @@
 #!/bin/bash
-# MCL Launcher Automated Installer for Linux (Mint / Ubuntu / Debian / Arch)
+# Universal MCL Launcher Installer & Updater for Linux
 # Created by Success
 
 set -e
@@ -17,56 +17,72 @@ echo -e "${CYAN}==================================================${RESET}"
 # Check for root privileges
 if [ "$EUID" -ne 0 ]; then
     echo -e "${RED}Error: This script must be run with root privileges (sudo).${RESET}"
-    echo -e "Please run with: ${YELLOW}sudo bash install.sh${RESET} or ${YELLOW}curl -sSL ... | sudo bash${RESET}"
+    echo -e "Please run with: ${YELLOW}curl -sSL https://raw.githubusercontent.com/Success009/mcl-launcher/main/install.sh | sudo bash${RESET}"
     exit 1
 fi
 
-echo -e "\n${YELLOW}[1/4] Installing system dependencies...${RESET}"
+INSTALL_DIR="/opt/mcl"
+IS_UPDATE=false
+
+if [ -d "${INSTALL_DIR}" ] && [ -f "/usr/local/bin/mcl" ]; then
+    IS_UPDATE=true
+    echo -e "${YELLOW}[MODE] Existing installation detected at ${INSTALL_DIR}. Updating to latest version...${RESET}"
+else
+    echo -e "${YELLOW}[MODE] Fresh installation starting...${RESET}"
+fi
+
+# 1. Install or verify required system packages
+echo -e "\n${YELLOW}[1/4] Verifying system dependencies...${RESET}"
 if command -v apt-get &> /dev/null; then
     export DEBIAN_FRONTEND=noninteractive
-    apt-get update -y || true
-    apt-get install -y python3 python3-pip python3-venv python3-setuptools curl git tar || true
+    if ! python3 -m venv --help &>/dev/null || ! command -v git &>/dev/null || ! command -v curl &>/dev/null; then
+        apt-get update -y -o Acquire::ForceIPv4=true || true
+        apt-get install -y python3 python3-pip python3-venv python3-setuptools curl git tar -o Acquire::ForceIPv4=true || true
+    fi
 elif command -v dnf &> /dev/null; then
     dnf install -y python3 python3-pip curl git tar || true
 elif command -v pacman &> /dev/null; then
     pacman -Sy --noconfirm python python-pip curl git tar || true
 fi
 
-INSTALL_DIR="/opt/mcl"
-echo -e "\n${YELLOW}[2/4] Setting up secure directory at ${INSTALL_DIR}...${RESET}"
-rm -rf "${INSTALL_DIR}"
+# 2. Setup install directory and fetch latest files
+echo -e "\n${YELLOW}[2/4] Fetching latest launcher files...${RESET}"
 mkdir -p "${INSTALL_DIR}"
 
 TEMP_DIR=$(mktemp -d)
 trap 'rm -rf "${TEMP_DIR}"' EXIT
 
 if [ -d "./mcl_launcher" ]; then
-    echo "Found local project files. Copying directly..."
+    echo "Using local source directories..."
     cp -r ./mcl_launcher "${INSTALL_DIR}/"
     [ -f "./setup.py" ] && cp ./setup.py "${INSTALL_DIR}/"
 else
     echo "Downloading latest launcher from GitHub..."
-    if curl -sSL "https://github.com/Success009/mcl-launcher-linux/archive/refs/heads/main.tar.gz" -o "${TEMP_DIR}/mcl.tar.gz"; then
+    if curl -sSL --connect-timeout 10 "https://github.com/Success009/mcl-launcher/archive/refs/heads/main.tar.gz" -o "${TEMP_DIR}/mcl.tar.gz"; then
         tar -xzf "${TEMP_DIR}/mcl.tar.gz" -C "${TEMP_DIR}"
-        cp -r "${TEMP_DIR}/mcl-launcher-linux-main/mcl_launcher" "${INSTALL_DIR}/"
-        [ -f "${TEMP_DIR}/mcl-launcher-linux-main/setup.py" ] && cp "${TEMP_DIR}/mcl-launcher-linux-main/setup.py" "${INSTALL_DIR}/"
+        EXTRACTED_FOLDER=$(find "${TEMP_DIR}" -maxdepth 1 -type d -name "mcl-launcher*" | head -n 1)
+        cp -r "${EXTRACTED_FOLDER}/mcl_launcher" "${INSTALL_DIR}/"
+        [ -f "${EXTRACTED_FOLDER}/setup.py" ] && cp "${EXTRACTED_FOLDER}/setup.py" "${INSTALL_DIR}/"
     else
-        git clone https://github.com/Success009/mcl-launcher-linux.git "${TEMP_DIR}/mcl-repo"
+        git clone --depth 1 https://github.com/Success009/mcl-launcher.git "${TEMP_DIR}/mcl-repo"
         cp -r "${TEMP_DIR}/mcl-repo/mcl_launcher" "${INSTALL_DIR}/"
         [ -f "${TEMP_DIR}/mcl-repo/setup.py" ] && cp "${TEMP_DIR}/mcl-repo/setup.py" "${INSTALL_DIR}/"
     fi
 fi
 
-echo -e "\n${YELLOW}[3/4] Configuring isolated Python environment and installing launcher package...${RESET}"
-python3 -m venv "${INSTALL_DIR}/venv"
-"${INSTALL_DIR}/venv/bin/pip" install --upgrade pip setuptools wheel
-"${INSTALL_DIR}/venv/bin/pip" install "${INSTALL_DIR}"
+# 3. Setup Python venv and install dependencies
+echo -e "\n${YELLOW}[3/4] Installing Python environment and dependencies...${RESET}"
+if [ ! -d "${INSTALL_DIR}/venv" ]; then
+    python3 -m venv "${INSTALL_DIR}/venv"
+fi
+"${INSTALL_DIR}/venv/bin/pip" install --upgrade pip setuptools wheel --no-input
+"${INSTALL_DIR}/venv/bin/pip" install "${INSTALL_DIR}" --no-input
 
+# 4. Global execution wrapper
 BIN_PATH="/usr/local/bin/mcl"
-echo -e "\n${YELLOW}[4/4] Creating global 'mcl' command wrapper at ${BIN_PATH}...${RESET}"
+echo -e "\n${YELLOW}[4/4] Setting up global 'mcl' command wrapper at ${BIN_PATH}...${RESET}"
 cat << 'EOF' > "${BIN_PATH}"
 #!/bin/bash
-# Global MCL Launcher execution wrapper
 exec /opt/mcl/venv/bin/mcl "$@"
 EOF
 
@@ -74,8 +90,12 @@ chmod 755 "${BIN_PATH}"
 chmod -R 755 "${INSTALL_DIR}"
 
 echo -e "\n${CYAN}==================================================${RESET}"
-echo -e "${GREEN}     MCL LAUNCHER INSTALLED SUCCESSFULLY!          ${RESET}"
+if [ "$IS_UPDATE" = true ]; then
+    echo -e "${GREEN}     MCL LAUNCHER UPDATED SUCCESSFULLY!            ${RESET}"
+else
+    echo -e "${GREEN}     MCL LAUNCHER INSTALLED SUCCESSFULLY!          ${RESET}"
+fi
 echo -e "${CYAN}==================================================${RESET}"
-echo -e "You can now start the launcher from any terminal by running:"
+echo -e "You can start the launcher from any terminal by running:"
 echo -e "  ${YELLOW}mcl${RESET}"
 echo -e "${CYAN}==================================================${RESET}"
