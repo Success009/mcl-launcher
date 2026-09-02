@@ -41,20 +41,36 @@ try {
 
 if ($HasLocalFiles -and ($LocalSource -ne $TargetDir)) {
     Write-Log "Installing from local files ($LocalSource)..." "Cyan"
-    Copy-Item -Path "$LocalSource\*" -Destination $TargetDir -Recurse -Force | Out-Null
+    if (Test-Path "$TargetDir\mcl_launcher") {
+        Remove-Item -Path "$TargetDir\mcl_launcher" -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Copy-Item -Path "$LocalSource\mcl_launcher" -Destination "$TargetDir\mcl_launcher" -Recurse -Force
+    if (Test-Path "$LocalSource\python-embed" -and -not (Test-Path "$TargetDir\python-embed")) {
+        Copy-Item -Path "$LocalSource\python-embed" -Destination "$TargetDir\python-embed" -Recurse -Force
+    }
+    Copy-Item -Path "$LocalSource\mcl.bat" -Destination "$TargetDir\mcl.bat" -Force -ErrorAction SilentlyContinue
 } elseif (-not $HasLocalFiles) {
     Write-Log "Downloading latest launcher package from GitHub..." "Cyan"
     $TempZip = Join-Path $env:TEMP "mcl-windows.zip"
     $TempExtract = Join-Path $env:TEMP "mcl-extract-$([guid]::NewGuid().ToString().Substring(0,8))"
-    
+
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -Uri "https://github.com/Success009/mcl-launcher/archive/refs/heads/main.zip" -OutFile $TempZip -UseBasicParsing
-    
+
     Expand-Archive -Path $TempZip -DestinationPath $TempExtract -Force
     $ExtractedRoot = (Get-ChildItem -Path $TempExtract -Directory)[0].FullName
-    
-    Copy-Item -Path "$ExtractedRoot\*" -Destination $TargetDir -Recurse -Force
-    
+
+    # Clean stale launcher files before updating
+    if (Test-Path "$TargetDir\mcl_launcher") {
+        Remove-Item -Path "$TargetDir\mcl_launcher" -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    Copy-Item -Path "$ExtractedRoot\mcl_launcher" -Destination "$TargetDir\mcl_launcher" -Recurse -Force
+    if (Test-Path "$ExtractedRoot\python-embed" -and -not (Test-Path "$TargetDir\python-embed")) {
+        Copy-Item -Path "$ExtractedRoot\python-embed" -Destination "$TargetDir\python-embed" -Recurse -Force
+    }
+    Copy-Item -Path "$ExtractedRoot\mcl.bat" -Destination "$TargetDir\mcl.bat" -Force -ErrorAction SilentlyContinue
+
     # Cleanup temporary files
     Remove-Item -Path $TempZip -Force -ErrorAction SilentlyContinue
     Remove-Item -Path $TempExtract -Recurse -Force -ErrorAction SilentlyContinue
