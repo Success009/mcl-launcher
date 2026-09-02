@@ -1,6 +1,7 @@
 # Universal MCL Launcher Installer & Updater for Windows
 # Safe for both direct local runs and remote 'irm ... | iex' execution
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
 
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host "   MCL Launcher - Universal Windows Setup         " -ForegroundColor Yellow
