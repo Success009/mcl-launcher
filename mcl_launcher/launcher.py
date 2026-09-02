@@ -119,14 +119,18 @@ def install_game_version(version_name, settings, minecraft_dir=None):
     except Exception as e:
         print(f"\n\033[1;31mError during installation: {e}\033[0m")
         print("Press any key to return...")
-        import tty, termios
-        fd = sys.stdin.fileno()
-        old_settings = termios.tcgetattr(fd)
-        try:
-            tty.setraw(fd)
-            sys.stdin.read(1)
-        finally:
-            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+        if sys.platform.startswith("win"):
+            import msvcrt
+            msvcrt.getch()
+        else:
+            import tty, termios
+            fd = sys.stdin.fileno()
+            old_settings = termios.tcgetattr(fd)
+            try:
+                tty.setraw(fd)
+                sys.stdin.read(1)
+            finally:
+                termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
 
 def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
     """

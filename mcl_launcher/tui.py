@@ -1,7 +1,5 @@
 import os
 import sys
-import tty
-import termios
 import subprocess
 import shutil
 
@@ -38,62 +36,85 @@ def open_file_manager(target_dir):
 
 def read_key():
     """
-    Reads a single keypress or ANSI escape sequence from standard input in raw mode.
-    
-    WHY WE USE RAW MODE (tty.setraw):
-    Standard terminal inputs are line-buffered, meaning characters are not sent to
-    our program until the user presses Enter. Raw mode lets us capture keypresses
-    the millisecond they happen, enabling instantaneous and fluid Vim-like navigation.
-    
-    WHY WE RESTORE SETTINGS (termios.tcsetattr):
-    If our program crashes or exits while the terminal is in raw mode, the user's
-    terminal shell would remain broken, invisible, or unresponsive to enter/exit.
-    Restoring the original terminal settings in a 'finally' block is mandatory to
-    ensure the shell remains completely pristine after the launcher terminates.
-    
-    WHY WE MAP CUSTOM ACTION STRINGS (e.g., 'up', 'down', 'page_up'):
-    To decouple the physical raw input sequences from the menu's state machine. This
-    keeps the rest of our application code extremely clean, readable, and portable
-    across different systems without dealing with raw escape sequences directly.
+    Reads a single keypress or ANSI escape sequence from standard input across Windows, Linux, and macOS.
     """
-    fd = sys.stdin.fileno()
-    old_settings = termios.tcgetattr(fd)
-    try:
-        tty.setraw(fd)
-        ch = sys.stdin.read(1)
-        if ch == '\x1b':
-            ch2 = sys.stdin.read(1)
-            if ch2 == '[':
-                ch3 = sys.stdin.read(1)
-                if ch3 == 'A': return 'up'
-                elif ch3 == 'B': return 'down'
-                elif ch3 == 'C': return 'right'
-                elif ch3 == 'D': return 'left'
-                elif ch3 in ('5', '6'):
-                    ch4 = sys.stdin.read(1)  # Read the trailing '~' of page up/down
-                    if ch3 == '5': return 'page_up'
-                    if ch3 == '6': return 'page_down'
-            return 'esc'
-    except Exception:
-        return None
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
-        
-    
-    if ch.lower() == 'j': return 'down'
-    if ch.lower() == 'k': return 'up'
-    if ch == 'l': return 'launch'
-    if ch == 'L': return 'select_with_logs'  # Shift + L for launch with logs
-    if ch == '\n' or ch == '\r': return 'select'
-    if ch.lower() == 'h' or ch == '\x7f' or ch == '\x08': return 'back'
-    if ch == '\x1b': return 'quit'
-    if ch.lower() == 'x': return 'quit'
-    if ch.lower() == 'f': return 'open_nemo'
-    if ch.lower() == 'o': return 'download'
-    if ch.lower() == 'd': return 'delete'
-    if ch.lower() == 's': return 'settings'
-    if ch.lower() == 'r': return 'rename'
-    return ch
+    if sys.platform.startswith("win"):
+        import msvcrt
+        try:
+            ch = msvcrt.getch()
+            if ch in (b'\x00', b'\xe0'):
+                ch2 = msvcrt.getch()
+                if ch2 == b'H': return 'up'
+                elif ch2 == b'P': return 'down'
+                elif ch2 == b'M': return 'right'
+                elif ch2 == b'K': return 'left'
+                elif ch2 == b'I': return 'page_up'
+                elif ch2 == b'Q': return 'page_down'
+                return None
+
+            if ch == b'\r' or ch == b'\n': return 'select'
+            if ch == b'\x1b': return 'quit'
+            if ch == b'\x08': return 'back'
+
+            try:
+                char = ch.decode('utf-8')
+            except Exception:
+                return None
+
+            if char.lower() == 'j': return 'down'
+            if char.lower() == 'k': return 'up'
+            if char == 'l': return 'launch'
+            if char == 'L': return 'select_with_logs'
+            if char.lower() == 'h': return 'back'
+            if char.lower() == 'x': return 'quit'
+            if char.lower() == 'f': return 'open_nemo'
+            if char.lower() == 'o': return 'download'
+            if char.lower() == 'd': return 'delete'
+            if char.lower() == 's': return 'settings'
+            if char.lower() == 'r': return 'rename'
+            return char
+        except Exception:
+            return None
+    else:
+        import tty
+        import termios
+        fd = sys.stdin.fileno()
+        old_settings = termios.tcgetattr(fd)
+        try:
+            tty.setraw(fd)
+            ch = sys.stdin.read(1)
+            if ch == '\x1b':
+                ch2 = sys.stdin.read(1)
+                if ch2 == '[':
+                    ch3 = sys.stdin.read(1)
+                    if ch3 == 'A': return 'up'
+                    elif ch3 == 'B': return 'down'
+                    elif ch3 == 'C': return 'right'
+                    elif ch3 == 'D': return 'left'
+                    elif ch3 in ('5', '6'):
+                        ch4 = sys.stdin.read(1)
+                        if ch3 == '5': return 'page_up'
+                        if ch3 == '6': return 'page_down'
+                return 'esc'
+        except Exception:
+            return None
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+        if ch.lower() == 'j': return 'down'
+        if ch.lower() == 'k': return 'up'
+        if ch == 'l': return 'launch'
+        if ch == 'L': return 'select_with_logs'
+        if ch == '\n' or ch == '\r': return 'select'
+        if ch.lower() == 'h' or ch == '\x7f' or ch == '\x08': return 'back'
+        if ch == '\x1b': return 'quit'
+        if ch.lower() == 'x': return 'quit'
+        if ch.lower() == 'f': return 'open_nemo'
+        if ch.lower() == 'o': return 'download'
+        if ch.lower() == 'd': return 'delete'
+        if ch.lower() == 's': return 'settings'
+        if ch.lower() == 'r': return 'rename'
+        return ch
 
 def render_split_pane(title, options, selected_idx, start_viewport, viewport_size, settings, minecraft_dir):
     """
