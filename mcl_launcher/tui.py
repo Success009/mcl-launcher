@@ -8,12 +8,23 @@ import shutil
 def open_file_manager(target_dir):
     """
     Universally opens the target directory using the user's default desktop file manager
-    (xdg-open, nautilus, dolphin, nemo, thunar, etc.) without freezing the terminal.
+    (explorer on Windows, or xdg-open/nautilus/dolphin/nemo on Linux) without freezing the terminal.
     """
     env = os.environ.copy()
     env.pop("XMODIFIERS", None)
     env.pop("GTK_IM_MODULE", None)
     env.pop("QT_IM_MODULE", None)
+
+    if sys.platform.startswith("win"):
+        try:
+            os.startfile(target_dir)
+            return
+        except Exception:
+            try:
+                subprocess.Popen(["explorer.exe", target_dir], env=env)
+                return
+            except Exception:
+                pass
 
     candidates = ["xdg-open", "nemo", "nautilus", "thunar", "caja", "dolphin", "pcmanfm"]
     for cmd in candidates:
