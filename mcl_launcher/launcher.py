@@ -168,7 +168,7 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
     cmd += ["start", launch_ver]
     
     # Subcommand options MUST come after 'start'
-    username = settings.get("username", "success009")
+    username = settings.get("username", "Player")
     cmd += ["-u", username]
     
     # Standard Offline UUID generation (Java equivalence)

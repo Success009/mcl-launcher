@@ -5,7 +5,7 @@ CONFIG_DIR = os.path.expanduser("~/.config/mcl")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "settings.json")
 
 DEFAULT_SETTINGS = {
-    "username": "success009",
+    "username": "Player",
     "isolate_instances": True,
     "last_played_version": "",
     "jvm_args": "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+AlwaysPreTouch",

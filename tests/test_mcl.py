@@ -100,7 +100,7 @@ class TestMCLLauncher(unittest.TestCase):
         from mcl_launcher.cli import get_local_versions
         
         malformed_settings = {
-            "username": "success009",
+            "username": "Player",
             "last_played_version": ["background", "fabric:26.1.2"],
             "explicitly_installed": [
                 "fabric:26.1.2",

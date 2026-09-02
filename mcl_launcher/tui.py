@@ -157,7 +157,7 @@ def render_split_pane(title, options, selected_idx, start_viewport, viewport_siz
         f"Sandbox:    {sandbox_status}",
         f"Worlds:     {worlds_status}",
         f"Active Mods: \033[1;34m{mod_count} jars\033[0m",
-        f"Profile:    \033[1;32m{settings.get('username', 'success009')}\033[0m",
+        f"Profile:    \033[1;32m{settings.get('username', 'Player')}\033[0m",
         "",
         "\033[1;33m[ SHORTCUT ACTIONS ]\033[0m",
         "  \033[1;32m[l]\033[0m Launch in Background" if selected_ver_display != "None" else "  [l] (Disabled - No local version)",
