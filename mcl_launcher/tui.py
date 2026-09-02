@@ -2,6 +2,15 @@ import os
 import sys
 import subprocess
 import shutil
+import json
+import re
+import urllib.request
+
+def clear_screen():
+    """
+    Cross-platform console clear (cls on Windows, clear on Linux/macOS).
+    """
+    os.system("cls" if sys.platform.startswith("win") else "clear")
 
 def open_file_manager(target_dir):
     """
@@ -125,7 +134,7 @@ def render_split_pane(title, options, selected_idx, start_viewport, viewport_siz
     high-fidelity instance metadata, sandbox state, and shortcut guides in the right
     column. This ensures all essential info is visible on a single screen.
     """
-    os.system("clear")
+    clear_screen()
     print("\033[1;36m================================================================================\033[0m")
     print(f"\033[1;35m             {title:<72}\033[0m")
     print("\033[1;36m================================================================================\033[0m")
@@ -228,7 +237,7 @@ def run_settings_menu(settings, save_callback):
             f"RAM Allocation: {settings.get('ram_allocation', '2G')}",
             "Back to Main Menu"
         ]
-        os.system("clear")
+        clear_screen()
         print("\033[1;36m==================================================\033[0m")
         print("\033[1;35m             SETTINGS - CONFIGURATION             \033[0m")
         print("\033[1;36m==================================================\033[0m")
@@ -249,7 +258,7 @@ def run_settings_menu(settings, save_callback):
             selected = (selected + 1) % len(options)
         elif key == 'select':
             if selected == 0:
-                os.system("clear")
+                clear_screen()
                 print("Enter new Username:")
                 new_user = input("> ").strip()
                 if new_user:
@@ -265,7 +274,7 @@ def run_settings_menu(settings, save_callback):
                 settings["isolate_resourcepacks"] = not settings["isolate_resourcepacks"]
                 save_callback(settings)
             elif selected == 4:
-                os.system("clear")
+                clear_screen()
                 print("Enter RAM Allocation (e.g., 2G, 4G, 8G, 1024M):")
                 new_ram = input("> ").strip().upper()
                 if new_ram:
@@ -280,44 +289,48 @@ def run_settings_menu(settings, save_callback):
 
 def fetch_mojang_releases():
     """
-    Fetches the list of all vanilla Minecraft releases from PortableMC.
-    
-    WHY THIS IS DYNAMIC:
-    We query the list dynamically from PortableMC so that the launcher always has
-    immediate access to newly released versions of Minecraft the moment Mojang
-    publishes them, without requiring any updates to our launcher code itself.
-    
-    WHY WE HAVE A SMART STATIC FALLBACK:
-    If the system is offline, experiencing network latency, or if PortableMC
-    fails to query the Mojang API, we fall back to a carefully pre-populated list
-    of historical and major stable Minecraft versions. This ensures the launcher
-    never crashes or becomes blank, rendering it highly resilient.
+    Fetches the list of all vanilla Minecraft releases from Mojang's Version Manifest API.
     """
     fallback_releases = [
-        "1.21.4", "1.21.1", "1.20.1", "1.19.2", "1.18.2", "1.16.5", 
+        "26.2", "26.1.2", "26.1.1", "26.1", "1.21.4", "1.21.1", "1.20.1", "1.19.2", "1.18.2", "1.16.5", 
         "1.12.2", "1.8.9", "1.7.10"
     ]
+
+    # 1. Direct fast JSON request to official Mojang Version Manifest
     try:
-        # Run PortableMC search query with a responsive 3-second timeout limit.
+        url = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+        req = urllib.request.Request(url, headers={"User-Agent": "MCL-Launcher"})
+        with urllib.request.urlopen(req, timeout=5.0) as response:
+            data = json.loads(response.read().decode("utf-8"))
+            releases = []
+            for v in data.get("versions", []):
+                if v.get("type") == "release":
+                    ver_id = v.get("id")
+                    if ver_id and not any(x in ver_id.lower() for x in ["pre", "rc", "snapshot"]):
+                        releases.append(ver_id)
+            if releases:
+                return releases
+    except Exception:
+        pass
+
+    # 2. PortableMC CLI search fallback with utf-8 encoding
+    try:
         cmd = [sys.executable, "-m", "portablemc", "search", "-k", "mojang"]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=3.0)
-        if res.returncode != 0:
-            return fallback_releases
-            
-        releases = [ ]
-        for line in res.stdout.splitlines():
-            if "│" in line:
-                parts = [p.strip() for p in line.split("│")]
+        res = subprocess.run(cmd, capture_output=True, timeout=6.0)
+        stdout_text = res.stdout.decode("utf-8", errors="ignore")
+        releases = []
+        for line in stdout_text.splitlines():
+            if "│" in line or "|" in line:
+                parts = [p.strip() for p in re.split(r"[│|]", line)]
                 if len(parts) >= 3 and parts[1] == "release":
                     ver = parts[2]
-                    # Exclude trial, pre-release or snapshot formats if any slip in
                     if ver and not any(x in ver.lower() for x in ["pre", "rc", "snapshot"]):
                         releases.append(ver)
-                        
         if releases:
             return releases
     except Exception:
         pass
+
     return fallback_releases
 
 def run_version_picker(category_name, releases):
@@ -339,9 +352,9 @@ def run_version_picker(category_name, releases):
     viewport_size = 15
     
     while True:
-        os.system("clear")
+        clear_screen()
         print("\033[1;36m==================================================\033[0m")
-        print(f"\033[1;35m       SELECT VERSION FOR: {category_name.upper()}\033[0m")
+        print(f"\033[1;35m             SELECT VERSION FOR: {category_name.upper()}\033[0m")
         print("\033[1;36m==================================================\033[0m")
         print()
         
@@ -409,7 +422,7 @@ def run_install_menu(settings):
     cached_releases = [ ]
     
     while True:
-        os.system("clear")
+        clear_screen()
         print("\033[1;36m==================================================\033[0m")
         print("\033[1;35m           INSTALL NEW MINECRAFT VERSION          \033[0m")
         print("\033[1;36m==================================================\033[0m")
@@ -436,7 +449,7 @@ def run_install_menu(settings):
             if cat_selected == 6:  # Back to Main Menu
                 return None
             elif cat_selected == 5:  # Manual Custom Input
-                os.system("clear")
+                clear_screen()
                 print("\033[1;36m==================================================\033[0m")
                 print("\033[1;35m               MANUAL CUSTOM INPUT                \033[0m")
                 print("\033[1;36m==================================================\033[0m")
@@ -452,7 +465,7 @@ def run_install_menu(settings):
                 category_name = categories[cat_selected].split(" (")[0]
                 
                 if not cached_releases:
-                    os.system("clear")
+                    clear_screen()
                     print("\033[1;36m==================================================\033[0m")
                     print("\033[1;35m               FETCHING VERSION LIST              \033[0m")
                     print("\033[1;36m==================================================\033[0m")
@@ -573,7 +586,7 @@ def run_tui(local_versions, settings, save_callback):
                 continue
             selected_item = options[selected]
             if isinstance(selected_item, dict):
-                os.system("clear")
+                clear_screen()
                 print("\033[1;36m==================================================\033[0m")
                 print(f"\033[1;35m          RENAME INSTANCE: {selected_item['name']}\033[0m")
                 print("\033[1;36m==================================================\033[0m")
@@ -611,7 +624,7 @@ def run_tui(local_versions, settings, save_callback):
                 selected_name = selected_item
                 selected_id = selected_item.replace(":", "_")
 
-            os.system("clear")
+            clear_screen()
             print("\033[1;31m==================================================\033[0m")
             print(f"\033[1;31m             DELETE INSTANCE: {selected_name}\033[0m")
             print("\033[1;31m==================================================\033[0m")
