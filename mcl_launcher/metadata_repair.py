@@ -1,9 +1,10 @@
 import os
 import json
+from mcl_launcher.config import get_minecraft_dir
 
 def repair_version_metadata(version_name, minecraft_dir=None):
     if minecraft_dir is None:
-        minecraft_dir = os.path.expanduser("~/.minecraft")
+        minecraft_dir = get_minecraft_dir()
         
     versions_dir = os.path.join(minecraft_dir, "versions")
     if not os.path.isdir(versions_dir):

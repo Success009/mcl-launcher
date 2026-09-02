@@ -1,7 +1,39 @@
 import os
+import sys
 import json
 
-CONFIG_DIR = os.path.expanduser("~/.config/mcl")
+def get_minecraft_dir():
+    r"""
+    Returns the standard platform-specific Minecraft directory:
+    - Windows: %APPDATA%\.minecraft (e.g. C:\Users\<User>\AppData\Roaming\.minecraft)
+    - macOS: ~/Library/Application Support/minecraft
+    - Linux / others: ~/.minecraft
+    """
+    if sys.platform.startswith("win"):
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            return os.path.join(appdata, ".minecraft")
+        return os.path.join(os.path.expanduser("~"), "AppData", "Roaming", ".minecraft")
+    elif sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Application Support/minecraft")
+    else:
+        return os.path.expanduser("~/.minecraft")
+
+def get_config_dir():
+    r"""
+    Returns the platform-specific configuration directory:
+    - Windows: %LOCALAPPDATA%\mcl or %APPDATA%\mcl
+    - Linux / macOS: ~/.config/mcl
+    """
+    if sys.platform.startswith("win"):
+        localappdata = os.environ.get("LOCALAPPDATA")
+        if localappdata:
+            return os.path.join(localappdata, "mcl")
+        return os.path.join(os.path.expanduser("~"), "AppData", "Local", "mcl")
+    else:
+        return os.path.expanduser("~/.config/mcl")
+
+CONFIG_DIR = get_config_dir()
 CONFIG_FILE = os.path.join(CONFIG_DIR, "settings.json")
 
 DEFAULT_SETTINGS = {

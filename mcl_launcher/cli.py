@@ -2,6 +2,7 @@ import os
 import sys
 import re
 from mcl_launcher import config
+from mcl_launcher.config import get_minecraft_dir
 from mcl_launcher.tui import run_tui
 from mcl_launcher.launcher import launch_game
 
@@ -233,7 +234,7 @@ def find_or_create_instance_item(ver_id, settings):
     return new_item
 
 def main():
-    minecraft_dir = os.path.expanduser("~/.minecraft")
+    minecraft_dir = get_minecraft_dir()
     settings = config.load_settings()
 
     if len(sys.argv) > 1:

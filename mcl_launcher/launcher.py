@@ -2,12 +2,13 @@ import os
 import sys
 import re
 import subprocess
+from mcl_launcher.config import get_minecraft_dir
 from mcl_launcher.instance_manager import prepare_instance
 from mcl_launcher.metadata_repair import repair_version_metadata
 
 def resolve_local_version_id(ver_id, minecraft_dir):
     """
-    If ver_id is a generic modloader string like 'fabric:26.1.2', check ~/.minecraft/versions
+    If ver_id is a generic modloader string like 'fabric:26.1.2', check versions dir
     for installed versions like 'fabric-26.1.2-0.19.4' and return the full exact specifier
     'fabric:26.1.2:0.19.4' so that PortableMC can start completely offline without internet.
     """
@@ -63,7 +64,7 @@ def install_game_version(version_name, settings, minecraft_dir=None):
     Downloads and installs a Minecraft version and its dependencies via PortableMC dry-run.
     """
     if minecraft_dir is None:
-        minecraft_dir = os.path.expanduser("~/.minecraft")
+        minecraft_dir = get_minecraft_dir()
         
     if isinstance(version_name, dict):
         ver_id = version_name["version"]
@@ -74,7 +75,7 @@ def install_game_version(version_name, settings, minecraft_dir=None):
         inst_id = version_name
         display_name = version_name
         
-    cmd = [sys.executable, "-m", "portablemc"]
+    cmd = [sys.executable, "-m", "portablemc", "--main-dir", minecraft_dir]
     
     if settings.get("isolate_instances", True):
         instance_dir = prepare_instance(inst_id, settings, minecraft_dir)
@@ -137,7 +138,7 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
     Launches the Minecraft game process via PortableMC.
     """
     if minecraft_dir is None:
-        minecraft_dir = os.path.expanduser("~/.minecraft")
+        minecraft_dir = get_minecraft_dir()
         
     if isinstance(version_name, dict):
         ver_id = version_name["version"]
@@ -157,7 +158,7 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
     launch_ver = resolve_local_version_id(ver_id, minecraft_dir)
     
     # 3. Assemble PortableMC execution command with correct argument positioning
-    cmd = [sys.executable, "-m", "portablemc"]
+    cmd = [sys.executable, "-m", "portablemc", "--main-dir", minecraft_dir]
     
     # Global option '--work-dir' MUST come before 'start'
     if settings.get("isolate_instances", True):

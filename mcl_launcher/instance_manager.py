@@ -1,16 +1,10 @@
 import os
+from mcl_launcher.config import get_minecraft_dir
 
 def prepare_instance(version_name, settings, minecraft_dir=None):
     if minecraft_dir is None:
-        minecraft_dir = os.path.expanduser("~/.minecraft")
+        minecraft_dir = get_minecraft_dir()
         
-        # WHY WE REPLACE COLONS WITH UNDERSCORES IN THE INSTANCE DIRECTORY PATH:
-    # On Unix-like operating systems (Linux, macOS), the system path separator is ':' (colon).
-    # If the workspace path contains a colon (such as 'fabric:1.20.1' or 'fabric:26.1.2'), 
-    # Java splits the `-Djava.library.path` property on the colon character. This causes JVM
-    # native libraries resolution (e.g. loading native liblwjgl.so for LWJGL) to fail, leading
-    # to NoClassDefFoundError and UnsatisfiedLinkError crashes. Sanitizing the folder name to
-    # use underscores instead of colons completely avoids this deep JVM-level platform bug.
     safe_folder_name = version_name.replace(":", "_")
     instance_dir = os.path.join(minecraft_dir, "instances", safe_folder_name)
     os.makedirs(instance_dir, exist_ok=True)
@@ -40,7 +34,6 @@ def prepare_instance(version_name, settings, minecraft_dir=None):
             except Exception:
                 pass
                 
-    
     # Always link servers.dat for multiplayer sharing
     global_servers = os.path.join(minecraft_dir, "servers.dat")
     instance_servers = os.path.join(instance_dir, "servers.dat")
@@ -51,4 +44,3 @@ def prepare_instance(version_name, settings, minecraft_dir=None):
             pass
             
     return instance_dir
-

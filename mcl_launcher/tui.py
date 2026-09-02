@@ -523,7 +523,8 @@ def run_tui(local_versions, settings, save_callback):
     """
     Main loop driver for the Minecraft CLI Interactive TUI layout.
     """
-    minecraft_dir = os.path.expanduser("~/.minecraft")
+    from mcl_launcher.config import get_minecraft_dir
+    minecraft_dir = get_minecraft_dir()
 
     has_installed = bool(local_versions)
     if not has_installed:
