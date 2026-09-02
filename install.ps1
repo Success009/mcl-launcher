@@ -1,5 +1,4 @@
 # Universal MCL Launcher Installer & Updater for Windows
-# Safe for both direct local runs and remote 'irm ... | iex' execution
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
@@ -12,7 +11,7 @@ function Write-Log($msg, $color="Cyan") {
     Write-Host "[$timestamp] $msg" -ForegroundColor $color
 }
 
-# 1. Target Installation Directory (%LOCALAPPDATA%\mcl-launcher)
+# 1. Target Directory (%LOCALAPPDATA%\mcl-launcher)
 $TargetDir = Join-Path $env:LOCALAPPDATA "mcl-launcher"
 $IsUpdate = Test-Path $TargetDir
 
@@ -23,33 +22,43 @@ if ($IsUpdate) {
     New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
 }
 
-# 2. Check if running from local files or via web stream
+# 2. Check if local files exist
 $HasLocalFiles = $false
 $LocalSource = ""
 
 try {
-    if ($MyInvocation -and $MyInvocation.MyCommand -and $MyInvocation.MyCommand.Path) {
-        $PotentialDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-        if ($PotentialDir -and (Test-Path (Join-Path $PotentialDir "mcl_launcher"))) {
-            $HasLocalFiles = $true
-            $LocalSource = $PotentialDir
+    if ($MyInvocation) {
+        if ($MyInvocation.MyCommand) {
+            if ($MyInvocation.MyCommand.Path) {
+                $PotentialDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+                if ($PotentialDir) {
+                    if (Test-Path (Join-Path $PotentialDir "mcl_launcher")) {
+                        $HasLocalFiles = $true
+                        $LocalSource = $PotentialDir
+                    }
+                }
+            }
         }
     }
 } catch {
     $HasLocalFiles = $false
 }
 
-if ($HasLocalFiles -and ($LocalSource -ne $TargetDir)) {
-    Write-Log "Installing from local files ($LocalSource)..." "Cyan"
-    if (Test-Path "$TargetDir\mcl_launcher") {
-        Remove-Item -Path "$TargetDir\mcl_launcher" -Recurse -Force -ErrorAction SilentlyContinue
+if ($HasLocalFiles) {
+    if ($LocalSource -ne $TargetDir) {
+        Write-Log "Installing from local files ($LocalSource)..." "Cyan"
+        if (Test-Path "$TargetDir\mcl_launcher") {
+            Remove-Item -Path "$TargetDir\mcl_launcher" -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        Copy-Item -Path "$LocalSource\mcl_launcher" -Destination "$TargetDir\mcl_launcher" -Recurse -Force
+        if (Test-Path "$LocalSource\python-embed") {
+            if (-not (Test-Path "$TargetDir\python-embed")) {
+                Copy-Item -Path "$LocalSource\python-embed" -Destination "$TargetDir\python-embed" -Recurse -Force
+            }
+        }
+        Copy-Item -Path "$LocalSource\mcl.bat" -Destination "$TargetDir\mcl.bat" -Force -ErrorAction SilentlyContinue
     }
-    Copy-Item -Path "$LocalSource\mcl_launcher" -Destination "$TargetDir\mcl_launcher" -Recurse -Force
-    if ((Test-Path "$LocalSource\python-embed") -and (-not (Test-Path "$TargetDir\python-embed"))) {
-        Copy-Item -Path "$LocalSource\python-embed" -Destination "$TargetDir\python-embed" -Recurse -Force
-    }
-    Copy-Item -Path "$LocalSource\mcl.bat" -Destination "$TargetDir\mcl.bat" -Force -ErrorAction SilentlyContinue
-} elseif (-not $HasLocalFiles) {
+} else {
     Write-Log "Downloading latest launcher package from GitHub..." "Cyan"
     $TempZip = Join-Path $env:TEMP "mcl-windows.zip"
     $TempExtract = Join-Path $env:TEMP "mcl-extract-$([guid]::NewGuid().ToString().Substring(0,8))"
@@ -66,8 +75,10 @@ if ($HasLocalFiles -and ($LocalSource -ne $TargetDir)) {
     }
 
     Copy-Item -Path "$ExtractedRoot\mcl_launcher" -Destination "$TargetDir\mcl_launcher" -Recurse -Force
-    if ((Test-Path "$ExtractedRoot\python-embed") -and (-not (Test-Path "$TargetDir\python-embed"))) {
-        Copy-Item -Path "$ExtractedRoot\python-embed" -Destination "$TargetDir\python-embed" -Recurse -Force
+    if (Test-Path "$ExtractedRoot\python-embed") {
+        if (-not (Test-Path "$TargetDir\python-embed")) {
+            Copy-Item -Path "$ExtractedRoot\python-embed" -Destination "$TargetDir\python-embed" -Recurse -Force
+        }
     }
     Copy-Item -Path "$ExtractedRoot\mcl.bat" -Destination "$TargetDir\mcl.bat" -Force -ErrorAction SilentlyContinue
 
