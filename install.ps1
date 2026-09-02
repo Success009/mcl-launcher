@@ -45,7 +45,7 @@ if ($HasLocalFiles -and ($LocalSource -ne $TargetDir)) {
         Remove-Item -Path "$TargetDir\mcl_launcher" -Recurse -Force -ErrorAction SilentlyContinue
     }
     Copy-Item -Path "$LocalSource\mcl_launcher" -Destination "$TargetDir\mcl_launcher" -Recurse -Force
-    if (Test-Path "$LocalSource\python-embed" -and -not (Test-Path "$TargetDir\python-embed")) {
+    if ((Test-Path "$LocalSource\python-embed") -and (-not (Test-Path "$TargetDir\python-embed"))) {
         Copy-Item -Path "$LocalSource\python-embed" -Destination "$TargetDir\python-embed" -Recurse -Force
     }
     Copy-Item -Path "$LocalSource\mcl.bat" -Destination "$TargetDir\mcl.bat" -Force -ErrorAction SilentlyContinue
@@ -66,7 +66,7 @@ if ($HasLocalFiles -and ($LocalSource -ne $TargetDir)) {
     }
 
     Copy-Item -Path "$ExtractedRoot\mcl_launcher" -Destination "$TargetDir\mcl_launcher" -Recurse -Force
-    if (Test-Path "$ExtractedRoot\python-embed" -and -not (Test-Path "$TargetDir\python-embed")) {
+    if ((Test-Path "$ExtractedRoot\python-embed") -and (-not (Test-Path "$TargetDir\python-embed"))) {
         Copy-Item -Path "$ExtractedRoot\python-embed" -Destination "$TargetDir\python-embed" -Recurse -Force
     }
     Copy-Item -Path "$ExtractedRoot\mcl.bat" -Destination "$TargetDir\mcl.bat" -Force -ErrorAction SilentlyContinue
