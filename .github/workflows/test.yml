@@ -32,6 +32,11 @@ jobs:
         run: |
           python -c "import os,tempfile; from mcl_launcher import osutil; d=tempfile.mkdtemp(); t=os.path.join(d,'t'); os.mkdir(t); open(os.path.join(t,'f.txt'),'w').write('x'); l=os.path.join(d,'l'); assert osutil.link_dir(t,l), 'junction failed'; assert os.path.exists(os.path.join(l,'f.txt')); assert osutil.remove_tree(l)==[]; assert os.path.exists(os.path.join(t,'f.txt')); osutil.setup_console(); print('osutil ok')"
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Crash window opens and stays open
+        shell: powershell
+        run: |
+          python -c "import sys; from mcl_launcher import crash_window as c; p=c.open_window('README.md', []); import time; time.sleep(5); alive=p.poll() is None; p.kill(); print('window stayed open' if alive else 'window closed'); sys.exit(0 if alive else 1)"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Install and run with the bundled Python
         shell: powershell
         env:

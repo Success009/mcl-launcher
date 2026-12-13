@@ -52,6 +52,25 @@ def report_exit(code, cmd):
         pass
 
 
+def crash_in_foreground(code, cmd):
+    """A debug launch crashed: report it, then keep the window open."""
+    report_exit(code, cmd)
+    from mcl_launcher.crash_window import wait_for_user
+    wait_for_user()
+
+
+def crash_in_background(code, cmd):
+    """A normal launch crashed: there is no window, so report it and open one."""
+    report_exit(code, cmd)
+    try:
+        from mcl_launcher.config import get_config_dir
+        from mcl_launcher.crash_window import open_window
+        sys.stdout.flush()
+        open_window(os.path.join(get_config_dir(), "last-launch.log"), cmd)
+    except Exception:
+        pass
+
+
 def run_with_restart(cmd, env, restart_file, runner=subprocess.run, max_restarts=MAX_RESTARTS, on_exit=None):
     """Runs the game. Runs it again while the restart file exists after it exits. Returns how many runs."""
     runs = 0
@@ -73,7 +92,7 @@ def run_with_restart(cmd, env, restart_file, runner=subprocess.run, max_restarts
 def main():
     if len(sys.argv) != 3:
         return 2
-    run_with_restart(json.loads(sys.argv[2]), os.environ.copy(), sys.argv[1], on_exit=report_exit)
+    run_with_restart(json.loads(sys.argv[2]), os.environ.copy(), sys.argv[1], on_exit=crash_in_background)
     return 0
 
 

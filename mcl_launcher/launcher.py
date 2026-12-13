@@ -158,7 +158,7 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
     launch_env.pop("GTK_IM_MODULE", None)
     launch_env.pop("QT_IM_MODULE", None)
     
-    from mcl_launcher.restart_watch import run_with_restart, watcher_command, new_restart_file, detach_kwargs, report_exit
+    from mcl_launcher.restart_watch import run_with_restart, watcher_command, new_restart_file, detach_kwargs, crash_in_foreground
     restart_file = new_restart_file()
     launch_env["PT_RESTART_FILE"] = restart_file
     from mcl_launcher.config import get_config_dir
@@ -179,7 +179,7 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
         print(f"\033[1;32mLaunching {display_name} in foreground with real-time logs...\033[0m")
         print()
         try:
-            run_with_restart(cmd, launch_env, restart_file, on_exit=report_exit)
+            run_with_restart(cmd, launch_env, restart_file, on_exit=crash_in_foreground)
         except KeyboardInterrupt:
             print("\n\033[1;31mGame launch interrupted by user.\033[0m")
         except Exception as e:
