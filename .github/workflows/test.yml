@@ -18,6 +18,11 @@ jobs:
           /opt/mcl/venv/bin/python -m pip show portablemc | head -n 2
       - name: Install Forge 1.20.1 (dry run)
         run: /opt/mcl/venv/bin/python -m portablemc --main-dir /tmp/mc start forge:1.20.1-47.4.28 --dry
+      - name: Setup file installs from scratch
+        run: |
+          sudo rm -rf /opt/mcl /usr/local/bin/mcl
+          bash installers/mcl-setup-linux.sh
+          MCL_NO_UPDATE=1 mcl --version
   windows:
     runs-on: windows-latest
     steps:
@@ -36,6 +41,15 @@ jobs:
         shell: powershell
         run: |
           python -c "import sys; from mcl_launcher import crash_window as c; p=c.open_window('README.md', []); import time; time.sleep(5); alive=p.poll() is None; p.kill(); print('window stayed open' if alive else 'window closed'); sys.exit(0 if alive else 1)"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Setup file installs from scratch
+        shell: powershell
+        env:
+          MCL_NO_UPDATE: "1"
+        run: |
+          cmd /c "installers\mcl-setup-windows.bat < NUL"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:LOCALAPPDATA\mcl-launcher\mcl.bat" --version
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Install and run with the bundled Python
         shell: powershell
