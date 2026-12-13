@@ -7,7 +7,7 @@ setup(
     author="Success",
     packages=find_packages(),
     install_requires=[
-        "portablemc",
+        "portablemc>=4.4,<5",
     ],
     entry_points={
         "console_scripts": [
