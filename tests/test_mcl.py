@@ -111,8 +111,11 @@ class TestMCLLauncher(unittest.TestCase):
         # We call get_local_versions. It should run the sanitization block and heal settings in-place!
         get_local_versions(self.test_dir, malformed_settings)
         
-        # Verify explicitly_installed is fully cleaned and flattened to strings
-        self.assertEqual(malformed_settings["explicitly_installed"], ["fabric:26.1.2"])
+        # Verify explicitly_installed is cleaned, flattened and de-duplicated into one dict entry
+        self.assertEqual(
+            malformed_settings["explicitly_installed"],
+            [{"name": "fabric:26.1.2", "version": "fabric:26.1.2", "id": "fabric_26.1.2"}],
+        )
         # Verify last_played_version is cleaned to a string
         self.assertEqual(malformed_settings["last_played_version"], "fabric:26.1.2")
 

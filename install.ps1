@@ -57,6 +57,7 @@ if ($HasLocalFiles) {
             }
         }
         Copy-Item -Path "$LocalSource\mcl.bat" -Destination "$TargetDir\mcl.bat" -Force -ErrorAction SilentlyContinue
+        Copy-Item -Path "$LocalSource\mcl_run.py" -Destination "$TargetDir\mcl_run.py" -Force
     }
 } else {
     Write-Log "Downloading latest launcher package from GitHub..." "Cyan"
@@ -81,6 +82,7 @@ if ($HasLocalFiles) {
         }
     }
     Copy-Item -Path "$ExtractedRoot\mcl.bat" -Destination "$TargetDir\mcl.bat" -Force -ErrorAction SilentlyContinue
+    Copy-Item -Path "$ExtractedRoot\mcl_run.py" -Destination "$TargetDir\mcl_run.py" -Force
 
     # Cleanup temporary files
     Remove-Item -Path $TempZip -Force -ErrorAction SilentlyContinue

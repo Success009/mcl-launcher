@@ -6,58 +6,7 @@ from mcl_launcher.config import get_minecraft_dir
 from mcl_launcher.instance_manager import prepare_instance
 from mcl_launcher.metadata_repair import repair_version_metadata
 
-def resolve_local_version_id(ver_id, minecraft_dir):
-    """
-    If ver_id is a generic modloader string like 'fabric:26.1.2', check versions dir
-    for installed versions like 'fabric-26.1.2-0.19.4' and return the full exact specifier
-    'fabric:26.1.2:0.19.4' so that PortableMC can start completely offline without internet.
-    """
-    if not isinstance(ver_id, str):
-        return ver_id
-        
-    versions_dir = os.path.join(minecraft_dir, "versions")
-    if not os.path.isdir(versions_dir):
-        return ver_id
-        
-    try:
-        folders = os.listdir(versions_dir)
-    except Exception:
-        return ver_id
-        
-    ver_lower = ver_id.lower()
-    if ":" in ver_lower:
-        parts = ver_lower.split(":")
-        loader = parts[0]
-        mc_ver = parts[1]
-        
-        # If loader version is already specified, e.g. fabric:1.20.1:0.15.0, return as is
-        if len(parts) >= 3:
-            return ver_id
-            
-        candidates = []
-        for f in folders:
-            f_lower = f.lower()
-            if loader in f_lower and mc_ver in f_lower:
-                candidates.append(f)
-                
-        if candidates:
-            candidates.sort(reverse=True)
-            best_folder = candidates[0]
-            
-            # Match formats like 'fabric-26.1.2-0.19.4'
-            match = re.search(rf"{loader}[-_]{mc_ver}[-_]([\w\.\-]+)", best_folder, re.IGNORECASE)
-            if match:
-                loader_ver = match.group(1)
-                return f"{loader}:{mc_ver}:{loader_ver}"
-                
-            # Match formats like 'fabric-loader-0.19.4-26.1.2'
-            match_rev = re.search(rf"{loader}[-_]loader[-_]([\w\.\-]+)[-_]{mc_ver}", best_folder, re.IGNORECASE)
-            if match_rev:
-                loader_ver = match_rev.group(1)
-                return f"{loader}:{mc_ver}:{loader_ver}"
-                
-            return best_folder
-    return ver_id
+from mcl_launcher.versions import resolve_local_version_id
 
 def install_game_version(version_name, settings, minecraft_dir=None):
     """
@@ -156,6 +105,8 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
         
     # 2. Resolve exact installed on-disk version identifier for 100% offline startup
     launch_ver = resolve_local_version_id(ver_id, minecraft_dir)
+    if launch_ver.startswith("forge:"):
+        launch_ver = "forge:" + launch_ver[6:].replace(":", "-")
     
     # 3. Assemble PortableMC execution command with correct argument positioning
     cmd = [sys.executable, "-m", "portablemc", "--main-dir", minecraft_dir]
@@ -205,15 +156,19 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
     launch_env.pop("GTK_IM_MODULE", None)
     launch_env.pop("QT_IM_MODULE", None)
     
+    from mcl_launcher.restart_watch import run_with_restart, watcher_command, new_restart_file, detach_kwargs
+    restart_file = new_restart_file()
+    launch_env["PT_RESTART_FILE"] = restart_file
+
     if mode == "background":
         print(f"\033[1;32mLaunching {display_name} in background... Closing terminal tab.\033[0m")
-        subprocess.Popen(cmd, env=launch_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
+        subprocess.Popen(watcher_command(cmd, restart_file), env=launch_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, **detach_kwargs())
         sys.exit(0)
     else:
         print(f"\033[1;32mLaunching {display_name} in foreground with real-time logs...\033[0m")
         print()
         try:
-            subprocess.run(cmd, env=launch_env)
+            run_with_restart(cmd, launch_env, restart_file)
         except KeyboardInterrupt:
             print("\n\033[1;31mGame launch interrupted by user.\033[0m")
         except Exception as e:

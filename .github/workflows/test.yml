@@ -1,0 +1,42 @@
+name: test
+on: [push, pull_request]
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest "portablemc>=4.4,<5" && python -m pytest -q
+      - name: Install and run
+        run: |
+          sudo bash install.sh
+          MCL_NO_UPDATE=1 mcl --version
+          MCL_NO_UPDATE=1 mcl --help
+      - name: Install Forge 1.20.1 (dry run)
+        run: /opt/mcl/venv/bin/python -m portablemc --main-dir /tmp/mc start forge:1.20.1-47.4.28 --dry
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest "portablemc>=4.4,<5"
+      - run: python -m pytest -q
+      - name: Install and run with the bundled Python
+        shell: powershell
+        env:
+          MCL_NO_UPDATE: "1"
+        run: |
+          .\install.ps1
+          & "$env:LOCALAPPDATA\mcl-launcher\mcl.bat" --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:LOCALAPPDATA\mcl-launcher\mcl.bat" --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Install Forge 1.20.1 (dry run)
+        shell: powershell
+        run: |
+          & "$env:LOCALAPPDATA\mcl-launcher\python-embed\python.exe" -m portablemc --main-dir "$env:TEMP\mc" start forge:1.20.1-47.4.28 --dry
+          if ($LASTEXITCODE -ne 0) { exit 1 }

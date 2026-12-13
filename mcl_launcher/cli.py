@@ -117,7 +117,15 @@ def get_local_versions(minecraft_dir, settings):
                 })
             elif isinstance(item, dict):
                 cleaned_list.append(item)
-        settings["explicitly_installed"] = cleaned_list
+        unique = [ ]
+        seen_ids = set()
+        for entry in cleaned_list:
+            entry_id = entry.get("id") or str(entry.get("version", ""))
+            if entry_id in seen_ids:
+                continue
+            seen_ids.add(entry_id)
+            unique.append(entry)
+        settings["explicitly_installed"] = unique
 
     if "last_played_version" in settings:
         lp = settings["last_played_version"]
@@ -236,6 +244,14 @@ def find_or_create_instance_item(ver_id, settings):
 def main():
     minecraft_dir = get_minecraft_dir()
     settings = config.load_settings()
+
+    if len(sys.argv) > 1 and sys.argv[1] in ("-v", "--version", "version"):
+        from mcl_launcher import __version__
+        print(f"mcl {__version__}")
+        return
+
+    from mcl_launcher.updater import auto_update
+    auto_update(sys.argv[1:], settings)
 
     if len(sys.argv) > 1:
         args = sys.argv[1:]
