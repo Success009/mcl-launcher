@@ -244,6 +244,8 @@ def find_or_create_instance_item(ver_id, settings):
 def main():
     from mcl_launcher.osutil import setup_console
     setup_console()
+    from mcl_launcher.reporter import install_excepthook
+    install_excepthook()
     minecraft_dir = get_minecraft_dir()
     settings = config.load_settings()
 

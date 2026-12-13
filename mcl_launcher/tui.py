@@ -231,6 +231,7 @@ def run_settings_menu(settings, save_callback):
             f"Isolate Worlds (Saves): {'[YES]' if settings['isolate_saves'] else '[NO] '}",
             f"Isolate Resource Packs: {'[YES]' if settings['isolate_resourcepacks'] else '[NO] '}",
             f"RAM Allocation: {settings.get('ram_allocation', '2G')}",
+            f"Send Crash Reports: {'[YES]' if settings.get('report_consent') else '[NO] '}",
             "Back to Main Menu"
         ]
         clear_screen()
@@ -279,6 +280,9 @@ def run_settings_menu(settings, save_callback):
                     settings["ram_allocation"] = new_ram
                     save_callback(settings)
             elif selected == 5:
+                settings["report_consent"] = not bool(settings.get("report_consent"))
+                save_callback(settings)
+            elif selected == 6:
                 break
         elif key in ('back', 'quit', 'esc'):
             break

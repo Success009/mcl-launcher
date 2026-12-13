@@ -109,7 +109,9 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
         launch_ver = "forge:" + launch_ver[6:].replace(":", "-")
     
     # 3. Assemble PortableMC execution command with correct argument positioning
-    cmd = [sys.executable, "-m", "portablemc", "--main-dir", minecraft_dir]
+    # mc_runner passes the game's exit code through, which plain PortableMC does not.
+    runner_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mc_runner.py")
+    cmd = [sys.executable, runner_script, "--main-dir", minecraft_dir]
     
     # Global option '--work-dir' MUST come before 'start'
     if settings.get("isolate_instances", True):
@@ -156,14 +158,20 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
     launch_env.pop("GTK_IM_MODULE", None)
     launch_env.pop("QT_IM_MODULE", None)
     
-    from mcl_launcher.restart_watch import run_with_restart, watcher_command, new_restart_file, detach_kwargs
+    from mcl_launcher.restart_watch import run_with_restart, watcher_command, new_restart_file, detach_kwargs, report_exit
     restart_file = new_restart_file()
     launch_env["PT_RESTART_FILE"] = restart_file
+    from mcl_launcher.config import get_config_dir
+    os.makedirs(get_config_dir(), exist_ok=True)
+    launch_env["MCL_GAME_OUTPUT"] = os.path.join(get_config_dir(), "last-game-output.log")
+
+    # Ask about crash reports now: a background launch has no terminal to ask in later.
+    if settings.get("report_consent") is None and not os.environ.get("MCL_NO_REPORT"):
+        from mcl_launcher.reporter import ask_consent
+        ask_consent(settings)
 
     if mode == "background":
         print(f"\033[1;32mLaunching {display_name} in background... Closing terminal tab.\033[0m")
-        from mcl_launcher.config import get_config_dir
-        os.makedirs(get_config_dir(), exist_ok=True)
         launch_log = open(os.path.join(get_config_dir(), "last-launch.log"), "w", encoding="utf-8", errors="replace")
         subprocess.Popen(watcher_command(cmd, restart_file), env=launch_env, stdout=launch_log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **detach_kwargs())
         sys.exit(0)
@@ -171,7 +179,7 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
         print(f"\033[1;32mLaunching {display_name} in foreground with real-time logs...\033[0m")
         print()
         try:
-            run_with_restart(cmd, launch_env, restart_file)
+            run_with_restart(cmd, launch_env, restart_file, on_exit=report_exit)
         except KeyboardInterrupt:
             print("\n\033[1;31mGame launch interrupted by user.\033[0m")
         except Exception as e:

@@ -44,5 +44,5 @@ jobs:
       - name: Install Forge 1.20.1 (dry run)
         shell: powershell
         run: |
-          & "$env:LOCALAPPDATA\mcl-launcher\python-embed\python.exe" -m portablemc --main-dir "$env:TEMP\mc" start forge:1.20.1-47.4.28 --dry
+          & "$env:LOCALAPPDATA\mcl-launcher\python-embed\python.exe" "$env:LOCALAPPDATA\mcl-launcher\mcl_launcher\mc_runner.py" --main-dir "$env:TEMP\mc" start forge:1.20.1-47.4.28 --dry
           if ($LASTEXITCODE -ne 0) { exit 1 }

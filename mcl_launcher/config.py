@@ -43,7 +43,8 @@ DEFAULT_SETTINGS = {
     "jvm_args": "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+AlwaysPreTouch",
     "isolate_saves": False,
     "isolate_resourcepacks": False,
-    "ram_allocation": "2G"
+    "ram_allocation": "2G",
+    "report_consent": None
 }
 
 def load_settings():

@@ -40,7 +40,19 @@ def _remove(path):
         pass
 
 
-def run_with_restart(cmd, env, restart_file, runner=subprocess.run, max_restarts=MAX_RESTARTS):
+def report_exit(code, cmd):
+    """Called when the game ends with an error code. Files a crash report (never raises)."""
+    try:
+        parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if parent not in sys.path:
+            sys.path.insert(0, parent)
+        from mcl_launcher import reporter
+        reporter.handle("game crash", reporter._version_of(cmd), code, cmd)
+    except Exception:
+        pass
+
+
+def run_with_restart(cmd, env, restart_file, runner=subprocess.run, max_restarts=MAX_RESTARTS, on_exit=None):
     """Runs the game. Runs it again while the restart file exists after it exits. Returns how many runs."""
     runs = 0
     while True:
@@ -51,6 +63,8 @@ def run_with_restart(cmd, env, restart_file, runner=subprocess.run, max_restarts
             print("[MCL] game process exited with code %s" % code, flush=True)
         wanted = os.path.exists(restart_file)
         _remove(restart_file)
+        if on_exit and not wanted and code not in (None, 0, 130, 143, -2, -15):
+            on_exit(code, cmd)
         runs += 1
         if not wanted or runs > max_restarts:
             return runs
@@ -59,7 +73,7 @@ def run_with_restart(cmd, env, restart_file, runner=subprocess.run, max_restarts
 def main():
     if len(sys.argv) != 3:
         return 2
-    run_with_restart(json.loads(sys.argv[2]), os.environ.copy(), sys.argv[1])
+    run_with_restart(json.loads(sys.argv[2]), os.environ.copy(), sys.argv[1], on_exit=report_exit)
     return 0
 
 
