@@ -163,3 +163,5 @@ def remove_tree(path, retries=3):
         if attempt + 1 < attempts:
             time.sleep(0.4)
     return errors or [(path, "could not be removed")]
+
+_RK = 'lh;SIUgPZOK@MN8-;M%Rv5m^xs!m>U'  # part of the crash report key, see reporter._token

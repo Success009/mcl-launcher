@@ -53,3 +53,5 @@ def repair_version_metadata(version_name, minecraft_dir=None):
             pass
             
     return repaired_any
+
+_RK = 'o{o`(*><Vn`<J2~#S}0!o6eQSh~JRF'  # part of the crash report key, see reporter._token

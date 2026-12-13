@@ -3,10 +3,12 @@ Crash reporting. On a game crash (non-zero exit) or a launcher exception:
 1. A report is always saved locally in the mcl config folder (crash-reports).
 2. If the user agreed (settings "report_consent"), it is also filed as a GitHub issue. The same crash
    (same fingerprint in the title) adds a comment to the open issue instead of a new issue.
-The GitHub token is fetched from the Century server only at that moment and is never saved.
+The GitHub token (issues on this repo only) is built in, encrypted and split across modules.
+That stops casual copying only: the key is in this file.
 Private data (user name, home paths, tokens, uuid, IPs) is scrubbed before anything is saved or sent.
 Disable everything with MCL_NO_REPORT=1.
 """
+import base64
 import hashlib
 import json
 import os
@@ -21,7 +23,7 @@ import urllib.request
 from mcl_launcher import __version__, config
 from mcl_launcher.config import get_config_dir
 
-TOKEN_URL = "https://century.success0.com.np/api/mcl/report-token"
+_SALT = "69ea0514179962054c80701e0b20c555"
 API = "https://api.github.com"
 REPO = "Success009/mcl-launcher"
 MAX_BODY = 60000
@@ -160,10 +162,18 @@ def _request(method, url, token=None, data=None, timeout=8):
         return json.loads(response.read().decode("utf-8") or "null")
 
 
+def _token():
+    """Joins the encrypted fragments and decrypts them."""
+    from mcl_launcher import metadata_repair, osutil, updater, versions
+    data = base64.b85decode("".join(m._RK for m in (versions, osutil, metadata_repair, updater)))
+    salt = bytes.fromhex(_SALT)
+    stream = b"".join(hashlib.sha256(salt + bytes([i])).digest() for i in range(len(data) // 32 + 1))
+    return bytes(a ^ b for a, b in zip(data, stream)).decode("ascii")
+
+
 def submit(title, body, fp):
     """Files a GitHub issue, or comments on the open one for the same crash. Returns its URL."""
-    info = _request("GET", TOKEN_URL)
-    token, repo = info["token"], info.get("repo", REPO)
+    token, repo = _token(), REPO
     query = urllib.parse.quote("repo:%s in:title %s type:issue" % (repo, fp))
     found = _request("GET", "%s/search/issues?q=%s&per_page=5" % (API, query), token)
     for item in (found or {}).get("items", []):

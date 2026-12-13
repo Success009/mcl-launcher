@@ -121,3 +121,5 @@ def auto_update(argv, settings):
         shutil.rmtree(newest, ignore_errors=True)
         return
     sys.exit(code)
+
+_RK = 'pU8mZADcu@G)TTs{oC<lFGBnr5&'  # part of the crash report key, see reporter._token

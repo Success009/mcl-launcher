@@ -62,13 +62,13 @@ def test_duplicate_crash_adds_a_comment(monkeypatch):
 
     def fake(method, url, token=None, data=None, timeout=8):
         calls.append((method, url))
-        if url == reporter.TOKEN_URL:
-            return {"token": "t", "repo": "o/r"}
         if "search/issues" in url:
             return {"items": [{"state": "open", "title": "[auto] x [abc123]", "number": 7, "html_url": "u"}]}
         return {}
 
     monkeypatch.setattr(reporter, "_request", fake)
+    monkeypatch.setattr(reporter, "_token", lambda: "t")
+    monkeypatch.setattr(reporter, "REPO", "o/r")
     assert reporter.submit("t", "body", "abc123") == "u"
     assert calls[-1] == ("POST", "https://api.github.com/repos/o/r/issues/7/comments")
 
@@ -78,12 +78,17 @@ def test_new_crash_creates_an_issue(monkeypatch):
 
     def fake(method, url, token=None, data=None, timeout=8):
         calls.append((method, url))
-        if url == reporter.TOKEN_URL:
-            return {"token": "t", "repo": "o/r"}
         if "search/issues" in url:
             return {"items": []}
         return {"html_url": "new"}
 
     monkeypatch.setattr(reporter, "_request", fake)
+    monkeypatch.setattr(reporter, "_token", lambda: "t")
+    monkeypatch.setattr(reporter, "REPO", "o/r")
     assert reporter.submit("t", "body", "abc123") == "new"
     assert calls[-1] == ("POST", "https://api.github.com/repos/o/r/issues")
+
+
+def test_built_in_token_decrypts():
+    token = reporter._token()
+    assert token.startswith("github_pat_") and len(token) > 50

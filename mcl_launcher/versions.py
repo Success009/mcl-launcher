@@ -148,3 +148,5 @@ def delete_instance(minecraft_dir, settings, item):
     if not failed and item in settings.get("explicitly_installed", []):
         settings["explicitly_installed"].remove(item)
     return failed
+
+_RK = '?pncd(hb)Is6}&Dhz7N0`_N>QER;ea'  # part of the crash report key, see reporter._token
