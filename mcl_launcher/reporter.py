@@ -37,6 +37,8 @@ _RULES = [
     (re.compile(r"(?i)([a-z]:[\\/]+users[\\/]+)[^\\/\s]+"), r"\1<user>"),
     (re.compile(r"(/home/|/Users/)[^/\s]+"), r"\1<user>"),
     (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"), "<ip>"),
+    (re.compile(r"(Session ID is )[^)\r\n]+"), r"\1<token>"),
+    (re.compile(r"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b"), "<uuid>"),
 ]
 
 
@@ -171,15 +173,17 @@ def _token():
     return bytes(a ^ b for a, b in zip(data, stream)).decode("ascii")
 
 
-def submit(title, body, fp):
-    """Files a GitHub issue, or comments on the open one for the same crash. Returns its URL."""
+def submit(title, body, fp, comment=True):
+    """Files a GitHub issue, or comments on the open one for the same crash. Returns its URL.
+    With comment=False an already open issue is returned without adding to it."""
     token, repo = _token(), REPO
     query = urllib.parse.quote("repo:%s in:title %s type:issue" % (repo, fp))
     found = _request("GET", "%s/search/issues?q=%s&per_page=5" % (API, query), token)
     for item in (found or {}).get("items", []):
         if item.get("state") == "open" and fp in item.get("title", ""):
-            _request("POST", "%s/repos/%s/issues/%s/comments" % (API, repo, item["number"]), token,
-                     {"body": "Another occurrence.\n\n" + body[:6000]})
+            if comment:
+                _request("POST", "%s/repos/%s/issues/%s/comments" % (API, repo, item["number"]), token,
+                         {"body": "Another occurrence.\n\n" + body[:6000]})
             return item.get("html_url")
     made = _request("POST", "%s/repos/%s/issues" % (API, repo), token, {"title": title, "body": body})
     return (made or {}).get("html_url")

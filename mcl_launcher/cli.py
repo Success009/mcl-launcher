@@ -257,6 +257,12 @@ def main():
     from mcl_launcher.updater import auto_update
     auto_update(sys.argv[1:], settings)
 
+    # "mcl log", "mcl log 2" and "mcl log2"
+    log_command = re.fullmatch(r"logs?(?: ?(\d+))?", " ".join(sys.argv[1:]))
+    if log_command:
+        from mcl_launcher import logs
+        sys.exit(logs.run(int(log_command.group(1) or 1)))
+
     if len(sys.argv) > 1:
         args = sys.argv[1:]
         local_versions = get_local_versions(minecraft_dir, settings)
@@ -269,6 +275,7 @@ def main():
             print("  mcl <query>           - Fuzzy-launch a matched version (e.g. mcl fabric, mcl forge)")
             print("  mcl search            - Search all globally available Minecraft versions")
             print("  mcl -u <username>     - Temporarily set username for this session")
+            print("  mcl log [N]           - Send the latest game log to the developer (N=2: the one before)")
             return
 
         if args[0] == "-u" and len(args) > 2:
