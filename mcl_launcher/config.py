@@ -50,7 +50,7 @@ def load_settings():
     if not os.path.exists(CONFIG_FILE):
         return save_settings(DEFAULT_SETTINGS)
     try:
-        with open(CONFIG_FILE, "r") as f:
+        with open(CONFIG_FILE, "r", encoding="utf-8-sig") as f:
             data = json.load(f)
             # Ensure all default keys exist
             updated = False
@@ -90,8 +90,10 @@ def load_settings():
 def save_settings(settings):
     try:
         os.makedirs(CONFIG_DIR, exist_ok=True)
-        with open(CONFIG_FILE, "w") as f:
+        tmp = CONFIG_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(settings, f, indent=4)
+        os.replace(tmp, CONFIG_FILE)
     except Exception:
         pass
     return settings

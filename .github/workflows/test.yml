@@ -26,6 +26,11 @@ jobs:
           python-version: "3.12"
       - run: pip install pytest "portablemc>=4.4,<5"
       - run: python -m pytest -q
+      - name: Windows OS helpers (junction, delete, console)
+        shell: powershell
+        run: |
+          python -c "import os,tempfile; from mcl_launcher import osutil; d=tempfile.mkdtemp(); t=os.path.join(d,'t'); os.mkdir(t); open(os.path.join(t,'f.txt'),'w').write('x'); l=os.path.join(d,'l'); assert osutil.link_dir(t,l), 'junction failed'; assert os.path.exists(os.path.join(l,'f.txt')); assert osutil.remove_tree(l)==[]; assert os.path.exists(os.path.join(t,'f.txt')); osutil.setup_console(); print('osutil ok')"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Install and run with the bundled Python
         shell: powershell
         env:

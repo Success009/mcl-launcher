@@ -45,7 +45,10 @@ def run_with_restart(cmd, env, restart_file, runner=subprocess.run, max_restarts
     runs = 0
     while True:
         _remove(restart_file)
-        runner(cmd, env=env)
+        result = runner(cmd, env=env)
+        code = getattr(result, "returncode", None)
+        if code is not None:
+            print("[MCL] game process exited with code %s" % code, flush=True)
         wanted = os.path.exists(restart_file)
         _remove(restart_file)
         runs += 1

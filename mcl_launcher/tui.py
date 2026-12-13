@@ -6,11 +6,7 @@ import json
 import re
 import urllib.request
 
-def clear_screen():
-    """
-    Cross-platform console clear (cls on Windows, clear on Linux/macOS).
-    """
-    os.system("cls" if sys.platform.startswith("win") else "clear")
+from mcl_launcher.osutil import clear_screen
 
 def open_file_manager(target_dir):
     """
@@ -62,7 +58,7 @@ def read_key():
                 return None
 
             if ch == b'\r' or ch == b'\n': return 'select'
-            if ch == b'\x1b': return 'quit'
+            if ch == b'\x1b' or ch == b'\x03': return 'quit'
             if ch == b'\x08': return 'back'
 
             try:
@@ -616,14 +612,10 @@ def run_tui(local_versions, settings, save_callback):
             if not has_installed:
                 continue
             selected_item = options[selected]
-            if isinstance(selected_item, dict):
-                selected_ver = selected_item["version"]
-                selected_name = selected_item["name"]
-                selected_id = selected_item["id"]
-            else:
-                selected_ver = selected_item
-                selected_name = selected_item
-                selected_id = selected_item.replace(":", "_")
+            if not isinstance(selected_item, dict):
+                selected_item = {"name": selected_item, "version": selected_item,
+                                 "id": selected_item.replace(":", "_")}
+            selected_name = selected_item["name"]
 
             clear_screen()
             print("\033[1;31m==================================================\033[0m")
@@ -631,90 +623,22 @@ def run_tui(local_versions, settings, save_callback):
             print("\033[1;31m==================================================\033[0m")
             print()
             print(f"Are you sure you want to completely delete \033[1m{selected_name}\033[0m?")
-            print("This will completely delete:")
-            print(f"  - ~/.minecraft/versions/[{selected_ver} files]")
-            if settings.get("isolate_instances", True):
-                print(f"  - ~/.minecraft/instances/{selected_id} (isolated files)")
-
-            # Cascade deletion check for vanilla dependencies
-            has_vanilla_clean = False
-            if ":" in selected_ver:
-                loader, mc_ver = selected_ver.split(":", 1)
-                # Find if other instances use this same mc_ver
-                other_uses = False
-                if "explicitly_installed" in settings:
-                    for item in settings["explicitly_installed"]:
-                        it_ver = item["version"] if isinstance(item, dict) else item
-                        if it_ver == mc_ver or (it_ver != selected_ver and mc_ver in it_ver):
-                            other_uses = True
-                if not other_uses:
-                    print(f"  - ~/.minecraft/versions/{mc_ver} (auto-clean vanilla dependency)")
-                    if settings.get("isolate_instances", True):
-                        print(f"  - ~/.minecraft/instances/{mc_ver} (auto-clean vanilla isolated files)")
-                    has_vanilla_clean = True
+            print("Game files and instance files are removed. Files that another instance still uses are kept.")
+            print(f"Location: {minecraft_dir}")
             print()
             confirm = input("Type 'yes' to confirm deletion: ").strip().lower()
             if confirm == "yes":
-                import shutil
-                # 1. Delete main loader files
-                if ":" in selected_ver:
-                    loader, mc_ver = selected_ver.split(":", 1)
-                    # Delete the versions directory matching the loader and version
-                    versions_dir = os.path.join(minecraft_dir, "versions")
-                    if os.path.isdir(versions_dir):
-                        try:
-                            for f in os.listdir(versions_dir):
-                                if loader in f.lower() and mc_ver in f.lower():
-                                    shutil.rmtree(os.path.join(versions_dir, f))
-                                    break
-                        except Exception:
-                            pass
-                    # Delete its instance folder
-                    i_path = os.path.join(minecraft_dir, "instances", selected_id)
-                    if os.path.exists(i_path):
-                        try:
-                            shutil.rmtree(i_path)
-                        except Exception:
-                            pass
-
-                    # Remove from explicitly_installed settings list
-                    if "explicitly_installed" in settings and selected_item in settings["explicitly_installed"]:
-                        settings["explicitly_installed"].remove(selected_item)
-
-                    # Cascade delete vanilla dependency if clean criteria are met
-                    if has_vanilla_clean:
-                        v_van_path = os.path.join(minecraft_dir, "versions", mc_ver)
-                        if os.path.exists(v_van_path):
-                            try:
-                                shutil.rmtree(v_van_path)
-                            except Exception:
-                                pass
-                        i_van_path = os.path.join(minecraft_dir, "instances", mc_ver)
-                        if os.path.exists(i_van_path):
-                            try:
-                                shutil.rmtree(i_van_path)
-                            except Exception:
-                                pass
-                else:
-                    # It is a vanilla version
-                    v_path = os.path.join(minecraft_dir, "versions", selected_ver)
-                    if os.path.exists(v_path):
-                        try:
-                            shutil.rmtree(v_path)
-                        except Exception:
-                            pass
-                    i_path = os.path.join(minecraft_dir, "instances", selected_id)
-                    if os.path.exists(i_path):
-                        try:
-                            shutil.rmtree(i_path)
-                        except Exception:
-                            pass
-
-                    if "explicitly_installed" in settings and selected_item in settings["explicitly_installed"]:
-                        settings["explicitly_installed"].remove(selected_item)
-
-                # 2. Save settings and instantly return refresh signal with no delays or key waits
+                from mcl_launcher.versions import delete_instance
+                failed = delete_instance(minecraft_dir, settings, selected_item)
                 save_callback(settings)
+                if failed:
+                    print()
+                    print("\033[1;31mSome files could not be deleted (close the game and other programs using them, then retry):\033[0m")
+                    for path, reason in failed[:5]:
+                        print(f"  {path}: {reason}")
+                    print()
+                    print("Press any key to continue...")
+                    read_key()
                 return "__REFRESH__"
         elif key == 'quit':
             return None

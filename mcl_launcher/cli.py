@@ -242,6 +242,8 @@ def find_or_create_instance_item(ver_id, settings):
     return new_item
 
 def main():
+    from mcl_launcher.osutil import setup_console
+    setup_console()
     minecraft_dir = get_minecraft_dir()
     settings = config.load_settings()
 

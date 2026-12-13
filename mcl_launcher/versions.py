@@ -5,6 +5,7 @@ PortableMC formats: fabric:<mc>:<loader>, forge:<mc>-<forge>, neoforge:<neoforge
 import os
 import re
 import shutil
+from mcl_launcher.osutil import remove_tree
 
 MC = r"(?:\d+\.\d+(?:\.\d+)?(?:-(?:pre|rc|snapshot)-?\d+)?|\d\dw\d\d[a-z])"
 FORGE_LIKE = ("forge", "neoforge")
@@ -139,8 +140,11 @@ def delete_instance(minecraft_dir, settings, item):
     if vanilla_is_orphaned(settings, item):
         mc = mc_version_of(version)
         targets += [os.path.join(versions_dir, mc), os.path.join(instances_dir, mc)]
+    failed = []
     for path in targets:
-        if os.path.isdir(path):
-            shutil.rmtree(path, ignore_errors=True)
-    if item in settings.get("explicitly_installed", []):
+        if os.path.isdir(path) or os.path.islink(path):
+            failed += remove_tree(path)
+    # Keep the entry listed when something could not be deleted, so the user can retry.
+    if not failed and item in settings.get("explicitly_installed", []):
         settings["explicitly_installed"].remove(item)
+    return failed

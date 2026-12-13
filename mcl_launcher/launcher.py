@@ -162,7 +162,10 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
 
     if mode == "background":
         print(f"\033[1;32mLaunching {display_name} in background... Closing terminal tab.\033[0m")
-        subprocess.Popen(watcher_command(cmd, restart_file), env=launch_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, **detach_kwargs())
+        from mcl_launcher.config import get_config_dir
+        os.makedirs(get_config_dir(), exist_ok=True)
+        launch_log = open(os.path.join(get_config_dir(), "last-launch.log"), "w", encoding="utf-8", errors="replace")
+        subprocess.Popen(watcher_command(cmd, restart_file), env=launch_env, stdout=launch_log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **detach_kwargs())
         sys.exit(0)
     else:
         print(f"\033[1;32mLaunching {display_name} in foreground with real-time logs...\033[0m")
