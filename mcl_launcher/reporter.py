@@ -9,6 +9,7 @@ Private data (user name, home paths, tokens, uuid, IPs) is scrubbed before anyth
 Disable everything with MCL_NO_REPORT=1.
 """
 import base64
+import glob
 import hashlib
 import json
 import os
@@ -26,7 +27,7 @@ from mcl_launcher.config import get_config_dir
 _SALT = "69ea0514179962054c80701e0b20c555"
 API = "https://api.github.com"
 REPO = "Success009/mcl-launcher"
-MAX_BODY = 60000
+MAX_BODY = 62000
 TAIL_LINES = 120
 KEEP_REPORTS = 20
 
@@ -93,20 +94,94 @@ def fingerprint(kind, ver, code, signature):
     return hashlib.sha1(("%s|%s|%s|%s" % (kind, ver, code, signature)).encode("utf-8")).hexdigest()[:10]
 
 
+def _fresh(path, max_age=900):
+    try:
+        return time.time() - os.path.getmtime(path) <= max_age
+    except OSError:
+        return False
+
+
+def _tail_bytes(path, limit):
+    """The last `limit` bytes of a (possibly huge) file, only if it was written recently."""
+    if not _fresh(path):
+        return ""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - limit))
+            return f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _head_lines(path, count=40):
+    if not _fresh(path):
+        return ""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return "".join(f.readline() for _ in range(count))
+    except OSError:
+        return ""
+
+
+def _newest(pattern):
+    try:
+        found = [p for p in glob.glob(pattern) if _fresh(p)]
+    except OSError:
+        return None
+    return max(found, key=os.path.getmtime) if found else None
+
+
+def _read(path, limit):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return f.read(limit)
+    except OSError:
+        return ""
+
+
+def _hs_err(work):
+    """Java's own crash file (written when the JVM itself dies), without its environment variables."""
+    path = _newest(os.path.join(glob.escape(work), "hs_err_pid*.log")) if work else None
+    if not path:
+        return ""
+    text = _read(path, 60000)
+    return re.sub(r"Environment Variables:\n(?:.*\S.*\n)*", "Environment Variables: (removed)\n", text)
+
+
+def _mods(work):
+    try:
+        names = sorted(n for n in os.listdir(os.path.join(work, "mods")) if n.lower().endswith(".jar"))
+    except OSError:
+        return ""
+    shown = names[:80]
+    return "%d mods\n%s%s" % (len(names), "\n".join(shown), "\n..." if len(names) > len(shown) else "")
+
+
 def build_report(kind, ver, code=None, cmd=None, tb=None):
     """Returns (title, body, fingerprint). Everything in it is already scrubbed."""
-    game_log = ""
     work = _work_dir(cmd)
-    if work:
-        game_log = tail(os.path.join(work, "logs", "latest.log"))
+    logs_dir = os.path.join(work, "logs") if work else None
+    game_log = tail(os.path.join(logs_dir, "latest.log")) if work else ""
+    game_head = _head_lines(os.path.join(logs_dir, "latest.log")) if work else ""
+    debug_log = _tail_bytes(os.path.join(logs_dir, "debug.log"), 10000) if work else ""
+    crash_path = _newest(os.path.join(glob.escape(work), "crash-reports", "*.txt")) if work else None
+    crash_report = _read(crash_path, 10000) if crash_path else ""
+    hs_err = _hs_err(work)
+    mods = _mods(work) if work else ""
     launch_log = tail(os.path.join(get_config_dir(), "last-launch.log"), 60)
     output = "" if tb else tail(os.path.join(get_config_dir(), "last-game-output.log"))
+    try:
+        settings = config.load_settings() or {}
+    except Exception:
+        settings = {}
     if tb:
         signature = [l for l in tb.strip().splitlines() if l.strip()][-1:] or [""]
         signature = signature[0]
     else:
         errors = [l for l in (game_log + output).splitlines() if re.search(r"Exception|Error|FATAL", l)]
-        signature = errors[-1] if errors else ""
+        frame = re.search(r"Problematic frame:\s*\n#\s*(.+)", hs_err)
+        signature = errors[-1] if errors else (frame.group(1) if frame else "")
     fp = fingerprint(kind, ver, code, signature)
     if tb:
         title = "[auto] %s: %s [%s]" % (kind, scrub(signature)[:80], fp)
@@ -121,15 +196,26 @@ def build_report(kind, ver, code=None, cmd=None, tb=None):
         "- Version: `%s`" % ver,
         "- Exit code: %s" % code,
         "- Time (UTC): %s" % time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
+        "- Settings: RAM %s, isolate_instances %s, forge_early_window %s" % (
+            settings.get("ram_allocation"), settings.get("isolate_instances"), settings.get("forge_early_window")),
+        "- JVM args: `%s`" % settings.get("jvm_args"),
     ]
+
+    def add(title_text, text, limit, keep_end=True):
+        if text and text.strip():
+            text = text.strip()
+            parts.extend(["", title_text, "````", text[-limit:] if keep_end else text[:limit], "````"])
+
     if tb:
-        parts += ["", "Traceback:", "```", tb.strip(), "```"]
-    if output:
-        parts += ["", "Game output (last lines):", "```", output.strip(), "```"]
-    if game_log:
-        parts += ["", "Game log (last lines):", "```", game_log.strip(), "```"]
-    if launch_log:
-        parts += ["", "Launcher output (last lines):", "```", launch_log.strip(), "```"]
+        add("Traceback:", tb, 8000)
+    add("Minecraft crash report:", crash_report, 10000, keep_end=False)
+    add("Java crash file (hs_err):", hs_err, 8000, keep_end=False)
+    add("Game output (last lines):", output, 6000)
+    add("Game log (start):", game_head, 3000, keep_end=False)
+    add("Game log (last lines):", game_log, 10000)
+    add("Forge debug.log (last part):", debug_log, 10000)
+    add("Mods folder:", mods, 3000, keep_end=False)
+    add("Launcher output (last lines):", launch_log, 4000)
     body = scrub("\n".join(parts))
     if len(body) > MAX_BODY:
         body = body[:MAX_BODY] + "\n... (cut)"
@@ -183,7 +269,7 @@ def submit(title, body, fp, comment=True):
         if item.get("state") == "open" and fp in item.get("title", ""):
             if comment:
                 _request("POST", "%s/repos/%s/issues/%s/comments" % (API, repo, item["number"]), token,
-                         {"body": "Another occurrence.\n\n" + body[:6000]})
+                         {"body": "Another occurrence.\n\n" + body})
             return item.get("html_url")
     made = _request("POST", "%s/repos/%s/issues" % (API, repo), token, {"title": title, "body": body})
     return (made or {}).get("html_url")
