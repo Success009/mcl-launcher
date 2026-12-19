@@ -16,7 +16,7 @@ import zipfile
 from mcl_launcher import __version__ as version
 REPO = "Success009/mcl-launcher"
 LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
-CHECK_EVERY = 3600
+CHECK_EVERY = 300
 BROKEN = 86
 RUN_STUB = """import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
