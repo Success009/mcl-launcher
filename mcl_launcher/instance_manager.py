@@ -1,6 +1,29 @@
 import os
+import re
 from mcl_launcher.config import get_minecraft_dir
 from mcl_launcher.osutil import is_link, link_dir, link_file
+
+
+def disable_forge_early_window(work_dir):
+    """Sets earlyWindowControl = false in config/fml.toml. Forge's early loading window crashes
+    on some AMD graphics drivers (the game exits with code 1 right after 'GL info'). Never raises."""
+    path = os.path.join(work_dir, "config", "fml.toml")
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.isfile(path):
+            with open(path, "r", encoding="utf-8") as f:
+                text = f.read()
+            if re.search(r"(?m)^\s*earlyWindowControl\s*=", text):
+                new = re.sub(r"(?m)^(\s*earlyWindowControl\s*=\s*)true", r"\1false", text)
+            else:
+                new = text.rstrip("\n") + "\nearlyWindowControl = false\n"
+        else:
+            text, new = None, "earlyWindowControl = false\n"
+        if new != text:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(new)
+    except OSError:
+        pass
 
 
 def prepare_instance(version_name, settings, minecraft_dir=None):
