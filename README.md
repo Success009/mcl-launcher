@@ -1,11 +1,11 @@
 # MCL Launcher
 
-## Rust Edition
-Press `O`, choose **Rust Edition** and pick a version. The instance is named after its Minecraft version with "(Rust)", for example `26.3 (Rust)`, and you can rename it with `r`.
+## Rust
+Press `O`, choose **Rust (Minecraft in Rust)** and pick a version. The instance is named after its Minecraft version with "(Rust)", for example `26.3 (Rust)`, and you can rename it with `r`.
 
-- This is [Horizon](https://github.com/nezbut/horizon-atlas), an unofficial rewrite of Minecraft in Rust, run through the Horizon Atlas launcher under your MCL username (offline).
+- This is an unofficial rewrite of Minecraft in Rust, played under your MCL username (offline).
 - The first install downloads the launcher, the Rust release and, if needed, the matching Minecraft version. It takes a few gigabytes of disk space.
-- Worlds and packs are kept in Horizon's own folder, apart from Java Edition. Java mods do not work in it.
+- Worlds and packs are kept apart from Java Edition. Java mods do not work in it.
 - Supported on Linux (x86-64) and Windows.
 
 **Download and run:** get the setup file from the [latest release](https://github.com/Success009/mcl-launcher/releases/latest).

@@ -67,15 +67,15 @@ def ensure_launcher():
     if found:
         return found
     asset, member = _asset()
-    print("Downloading the Horizon Atlas launcher (first time only)...")
+    print("Downloading the Rust launcher (first time only)...")
     try:
         sums = _fetch(RELEASES + "SHA256SUMS").decode("utf-8")
         data = _fetch(RELEASES + asset)
     except OSError as e:
-        raise RustError(f"Could not download the Horizon launcher: {e}")
+        raise RustError(f"Could not download the Rust launcher: {e}")
     expected = {parts[1].lstrip("*"): parts[0] for parts in (line.split() for line in sums.splitlines()) if len(parts) == 2}
     if hashlib.sha256(data).hexdigest() != expected.get(asset):
-        raise RustError("The downloaded Horizon launcher failed its checksum check.")
+        raise RustError("The downloaded Rust launcher failed its checksum check.")
     if asset.endswith(".zip"):
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             program = archive.read(member)

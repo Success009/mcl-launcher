@@ -172,8 +172,8 @@ def render_split_pane(title, options, selected_idx, start_viewport, viewport_siz
         worlds_status = "{Isolated}" if settings.get("isolate_saves", False) else "[Shared Global]"
         mod_count = 0
         if str(selected_ver_version).startswith("rust:"):
-            sandbox_status = "YES (Horizon instance)" if selected_ver.get("horizon") else "NO (Shared Horizon folder)"
-            worlds_status = "[Horizon, apart from Java]"
+            sandbox_status = "YES (Separate folder)" if selected_ver.get("horizon") else "NO (Shared Rust folder)"
+            worlds_status = "[Rust, apart from Java]"
             selected_ver_version = selected_ver_version.rsplit("-", 1)[0][5:]
         elif os.path.isdir(mods_dir):
             try:
@@ -415,7 +415,7 @@ def pick_rust_version():
         input("Press Enter to return...")
         return None
     labels = {r.get("name") or r["tag"]: r["tag"] for r in releases}
-    chosen = run_version_picker("Rust Edition", list(labels))
+    chosen = run_version_picker("Rust", list(labels))
     return rust.PREFIX + labels[chosen] if chosen else None
 
 def run_install_menu(settings):
@@ -430,7 +430,7 @@ def run_install_menu(settings):
     correct and match valid Mojang/mod-loader databases.
     """
     categories = [
-        "Rust Edition (Horizon, Minecraft rewritten in Rust)",
+        "Rust (Minecraft in Rust)",
         "Vanilla Release (Official Mojang)",
         "Fabric (High Performance Loader)",
         "Forge (Classic Large-Scale Mods)",
