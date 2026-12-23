@@ -2,6 +2,7 @@ import os
 import sys
 import re
 from mcl_launcher import config
+from mcl_launcher import rust
 from mcl_launcher.config import get_minecraft_dir
 from mcl_launcher.tui import run_tui
 from mcl_launcher.launcher import launch_game
@@ -187,14 +188,21 @@ def get_local_versions(minecraft_dir, settings):
             pass
 
     valid_versions = [ ]
+    rust_tags = None
     for item in settings["explicitly_installed"]:
         ver_id = item["version"] if isinstance(item, dict) else item
-        if exists_on_disk(ver_id, installed_folders):
+        if rust.is_rust(ver_id):
+            if rust_tags is None:
+                rust_tags = rust.installed_tags()
+            on_disk = rust.tag_of(ver_id) in rust_tags
+        else:
+            on_disk = exists_on_disk(ver_id, installed_folders)
+        if on_disk:
             if item not in valid_versions:
                 valid_versions.append(item)
 
     # 3. Sort chronologically descending (latest at top, oldest at bottom)
-    valid_versions.sort(key=lambda x: get_version_tuple(x["version"] if isinstance(x, dict) else x), reverse=True)
+    valid_versions.sort(key=lambda x: get_version_tuple((x.get("mc") or x["version"]) if isinstance(x, dict) else x), reverse=True)
     return valid_versions
 
 def fuzzy_find_version(query, local_versions):

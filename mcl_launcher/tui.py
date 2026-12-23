@@ -171,7 +171,11 @@ def render_split_pane(title, options, selected_idx, start_viewport, viewport_siz
             
         worlds_status = "{Isolated}" if settings.get("isolate_saves", False) else "[Shared Global]"
         mod_count = 0
-        if os.path.isdir(mods_dir):
+        if str(selected_ver_version).startswith("rust:"):
+            sandbox_status = "YES (Horizon instance)" if selected_ver.get("horizon") else "NO (Shared Horizon folder)"
+            worlds_status = "[Horizon, apart from Java]"
+            selected_ver_version = selected_ver_version.rsplit("-", 1)[0][5:]
+        elif os.path.isdir(mods_dir):
             try:
                 mod_count = len([f for f in os.listdir(mods_dir) if f.endswith(".jar")])
             except Exception:
@@ -396,6 +400,24 @@ def run_version_picker(category_name, releases):
         elif key in ('back', 'quit', 'esc'):
             return None
 
+def pick_rust_version():
+    """Lists the Rust releases built for this computer. Returns rust:<tag>, or None."""
+    from mcl_launcher import rust
+    clear_screen()
+    print("Fetching the Rust versions...")
+    try:
+        releases = rust.available_releases()
+        problem = "No Rust version is built for this computer yet."
+    except (rust.RustError, OSError) as e:
+        releases, problem = [], str(e)
+    if not releases:
+        print(f"\n\033[1;31m{problem}\033[0m")
+        input("Press Enter to return...")
+        return None
+    labels = {r.get("name") or r["tag"]: r["tag"] for r in releases}
+    chosen = run_version_picker("Rust Edition", list(labels))
+    return rust.PREFIX + labels[chosen] if chosen else None
+
 def run_install_menu(settings):
     """
     Displays the hierarchical version installation sub-menu.
@@ -408,6 +430,7 @@ def run_install_menu(settings):
     correct and match valid Mojang/mod-loader databases.
     """
     categories = [
+        "Rust Edition (Horizon, Minecraft rewritten in Rust)",
         "Vanilla Release (Official Mojang)",
         "Fabric (High Performance Loader)",
         "Forge (Classic Large-Scale Mods)",
@@ -446,9 +469,13 @@ def run_install_menu(settings):
         elif key in ('back', 'quit', 'esc'):
             return None
         elif key == 'select':
-            if cat_selected == 6:  # Back to Main Menu
+            if cat_selected == 7:  # Back to Main Menu
                 return None
-            elif cat_selected == 5:  # Manual Custom Input
+            elif cat_selected == 0:  # Rust Edition
+                selected_ver = pick_rust_version()
+                if selected_ver:
+                    return selected_ver
+            elif cat_selected == 6:  # Manual Custom Input
                 clear_screen()
                 print("\033[1;36m==================================================\033[0m")
                 print("\033[1;35m               MANUAL CUSTOM INPUT                \033[0m")
@@ -480,15 +507,15 @@ def run_install_menu(settings):
                     # WHY WE MAP TO SPECIFIC PREFIXES:
                     # PortableMC parses the prefix (e.g. 'fabric:', 'forge:') to dynamically inject
                     # loader libraries during runtime startup without requiring manual local mods setups.
-                    if cat_selected == 0:
+                    if cat_selected == 1:
                         return selected_ver
-                    elif cat_selected == 1:
-                        return f"fabric:{selected_ver}"
                     elif cat_selected == 2:
-                        return f"forge:{selected_ver}"
+                        return f"fabric:{selected_ver}"
                     elif cat_selected == 3:
-                        return f"neoforge:{selected_ver}"
+                        return f"forge:{selected_ver}"
                     elif cat_selected == 4:
+                        return f"neoforge:{selected_ver}"
+                    elif cat_selected == 5:
                         return f"quilt:{selected_ver}"
 
 def create_new_instance(version_str, settings):
@@ -606,7 +633,12 @@ def run_tui(local_versions, settings, save_callback):
                 safe_folder_name = selected_ver.get("id", "default")
             else:
                 safe_folder_name = selected_ver.replace(":", "_")
-            if settings.get("isolate_instances", True):
+            if isinstance(selected_ver, dict) and selected_ver.get("version", "").startswith("rust:"):
+                # A Rust edition keeps its worlds, packs and mods in Horizon's own folder.
+                if not selected_ver.get("home"):
+                    continue
+                target_dir = selected_ver["home"]
+            elif settings.get("isolate_instances", True):
                 target_dir = os.path.join(minecraft_dir, "instances", safe_folder_name, "mods")
             else:
                 target_dir = os.path.join(minecraft_dir, "mods")

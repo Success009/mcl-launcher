@@ -124,6 +124,9 @@ def vanilla_is_orphaned(settings, item):
 
 def delete_instance(minecraft_dir, settings, item):
     """Deletes one instance. Files that another instance still uses are kept."""
+    from mcl_launcher import rust
+    if rust.is_rust(item["version"]):
+        return rust.delete(settings, item)
     others = _others(settings, item)
     versions_dir = os.path.join(minecraft_dir, "versions")
     instances_dir = os.path.join(minecraft_dir, "instances")

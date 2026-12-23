@@ -1,0 +1,269 @@
+"""
+Rust editions of Minecraft (Horizon), as MCL instances with the version ID rust:<release tag>.
+
+MCL does not download Horizon itself. It runs the command line of horizon-atlas, an unofficial
+Horizon launcher that can play under an offline name (https://github.com/nezbut/horizon-atlas).
+"""
+import hashlib
+import io
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import urllib.request
+import zipfile
+
+from mcl_launcher.config import get_config_dir
+
+PREFIX = "rust:"
+RELEASES = "https://github.com/nezbut/horizon-atlas/releases/latest/download/"
+
+
+class RustError(Exception):
+    pass
+
+
+def is_rust(version):
+    return str(version).startswith(PREFIX)
+
+
+def tag_of(version):
+    return str(version)[len(PREFIX):]
+
+
+def _asset():
+    """(release archive, program inside it) for this computer."""
+    machine = platform.machine().lower()
+    if sys.platform.startswith("linux") and machine in ("x86_64", "amd64"):
+        return "horizon-launcher-linux-x86_64.tar.gz", "horizon-launcher"
+    if sys.platform.startswith("win"):
+        arch = "arm64" if machine == "arm64" else "x64"
+        return f"horizon-launcher-windows-{arch}.zip", "horizon-launcher.exe"
+    raise RustError("Rust versions are supported by MCL on Linux (x86-64) and Windows only.")
+
+
+def find_launcher():
+    """The horizon-atlas program if it is already on this computer, else None."""
+    name = "horizon-atlas.exe" if sys.platform.startswith("win") else "horizon-atlas"
+    for path in (os.environ.get("MCL_HORIZON"), os.path.join(get_config_dir(), "horizon", name), shutil.which("horizon-atlas")):
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+def _fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "MCL-Launcher"})
+    with urllib.request.urlopen(req, timeout=60) as response:
+        return response.read()
+
+
+def ensure_launcher():
+    """Returns the horizon-atlas program, downloading and checksum-checking it the first time."""
+    found = find_launcher()
+    if found:
+        return found
+    asset, member = _asset()
+    print("Downloading the Horizon Atlas launcher (first time only)...")
+    try:
+        sums = _fetch(RELEASES + "SHA256SUMS").decode("utf-8")
+        data = _fetch(RELEASES + asset)
+    except OSError as e:
+        raise RustError(f"Could not download the Horizon launcher: {e}")
+    expected = {parts[1].lstrip("*"): parts[0] for parts in (line.split() for line in sums.splitlines()) if len(parts) == 2}
+    if hashlib.sha256(data).hexdigest() != expected.get(asset):
+        raise RustError("The downloaded Horizon launcher failed its checksum check.")
+    if asset.endswith(".zip"):
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            program = archive.read(member)
+    else:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+            program = archive.extractfile(member).read()
+    folder = os.path.join(get_config_dir(), "horizon")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "horizon-atlas.exe" if member.endswith(".exe") else "horizon-atlas")
+    with open(path + ".tmp", "wb") as f:
+        f.write(program)
+    os.chmod(path + ".tmp", 0o755)
+    os.replace(path + ".tmp", path)
+    return path
+
+
+def _query(*args):
+    """Runs a launcher command quietly and returns its output."""
+    res = subprocess.run([ensure_launcher(), *args], capture_output=True, encoding="utf-8", errors="replace")
+    if res.returncode != 0:
+        raise RustError((res.stderr or res.stdout).strip() or f"horizon-atlas {args[0]} failed")
+    return res.stdout
+
+
+def _json(*args):
+    try:
+        return json.loads(_query(*args, "--json"))
+    except ValueError:
+        raise RustError(f"horizon-atlas {args[0]} gave an answer MCL cannot read.")
+
+
+def _stream(*args):
+    """Runs a launcher command, showing its progress, and returns what it printed."""
+    proc = subprocess.Popen([ensure_launcher(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+    lines = []
+    for line in proc.stdout:
+        print(line, end="", flush=True)
+        lines.append(line)
+    if proc.wait() != 0:
+        raise RustError(f"horizon-atlas {args[0]} failed (exit code {proc.returncode}).")
+    return "".join(lines)
+
+
+def available_releases():
+    """Releases that have a build for this computer, newest first."""
+    return [r for r in _json("versions") if r.get("available_here")]
+
+
+def installed_tags():
+    """Installed release tags. Works offline, and never downloads the launcher."""
+    if not find_launcher():
+        return []
+    try:
+        return _json("versions", "--installed").get("installed", [])
+    except (RustError, OSError):
+        return []
+
+
+def _instance(name):
+    return next((i for i in _json("instance", "list") if i.get("name") == name), None)
+
+
+def unique_name(base, settings, item):
+    taken = {i.get("name") for i in settings.get("explicitly_installed", []) if i is not item}
+    name, number = base, 1
+    while name in taken:
+        number += 1
+        name = f"{base} ({number})"
+    return name
+
+
+def install(item, settings, minecraft_dir):
+    """Downloads the release, prepares it from Minecraft's own files and names the MCL instance."""
+    tag = tag_of(item["version"])
+    if tag not in installed_tags():
+        _stream("install", tag)
+        # Kept in the settings, so it is still known if preparing fails and is tried again.
+        settings.setdefault("rust_downloaded", []).append(tag)
+    item["fetched"] = tag in settings.get("rust_downloaded", [])
+
+    output = _stream_prepare(tag, minecraft_dir)
+    found = re.search(r"horizon-client[\\/]+([0-9][0-9.]*)\s*$", output, re.MULTILINE)
+    mc = found.group(1) if found else ""
+    folder = re.search(r"resources:\s*(.+?[\\/]versions[\\/]" + re.escape(tag) + r")[\\/]", output)
+    item["release_dir"] = folder.group(1) if folder else ""
+
+    if settings.get("isolate_instances", True):
+        name = "mcl-" + item["id"].replace("rust_", "", 1)
+        if not _instance(name):
+            _query("instance", "create", name)
+        _query("instance", "version", name, tag)
+        item["horizon"] = name
+        item["home"] = (_instance(name) or {}).get("home", "")
+
+    item["mc"] = mc
+    item["name"] = unique_name(f"{mc or tag} (Rust)", settings, item)
+
+
+def _stream_prepare(tag, minecraft_dir):
+    """Prepare needs a Minecraft install. If it has none that fits, MCL fetches that version and retries."""
+    args = ("prepare", "--version", tag, "--minecraft", minecraft_dir)
+    try:
+        return _stream(*args)
+    except RustError:
+        needed = minecraft_version_of(tag)
+        if os.path.isfile(os.path.join(minecraft_dir, "versions", needed, needed + ".jar")):
+            raise
+        print(f"Downloading Minecraft {needed}, which this release is built from...")
+        subprocess.run([sys.executable, "-m", "portablemc", "--main-dir", minecraft_dir, "start", needed, "--dry"], check=True)
+        return _stream(*args)
+
+
+def minecraft_version_of(tag):
+    """The Minecraft version a release is built from, read from its patch notes."""
+    try:
+        text = _query("notes", tag)
+    except RustError:
+        text = ""
+    found = re.search(r"(?:Minecraft(?: Java Edition)?|Java Edition)\s+(\d+\.\d+(?:\.\d+)?)", text)
+    return found.group(1) if found else "26.3"
+
+
+def offline_name(username):
+    """Horizon names are 3 to 16 letters, digits or _."""
+    return re.sub(r"[^A-Za-z0-9_]", "_", username or "Player")[:16].ljust(3, "_")
+
+
+def _play_as(username):
+    name = offline_name(username)
+    known = [n["name"] for n in _json("offline", "list").get("names", [])]
+    if name not in known:
+        _query("offline", "add", name)
+    _query("offline", "select", name)
+
+
+def play_command(item):
+    cmd = [ensure_launcher(), "play", "--version", tag_of(item["version"])]
+    if item.get("horizon"):
+        cmd += ["--instance", item["horizon"]]
+    return cmd
+
+
+def launch(item, settings, mode="background"):
+    try:
+        _play_as(settings.get("username", "Player"))
+        cmd = play_command(item)
+        if mode != "background":
+            print(f"\033[1;32mLaunching {item['name']} in foreground...\033[0m")
+            subprocess.run(cmd)
+            return
+    except (RustError, OSError) as e:
+        print(f"\033[1;31mCould not start {item['name']}: {e}\033[0m")
+        return
+    from mcl_launcher.restart_watch import detach_kwargs
+    print(f"\033[1;32mLaunching {item['name']} in background... Closing terminal tab.\033[0m")
+    os.makedirs(get_config_dir(), exist_ok=True)
+    with open(os.path.join(get_config_dir(), "last-launch.log"), "w", encoding="utf-8") as log:
+        subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **detach_kwargs())
+    sys.exit(0)
+
+
+def _remove_release(item):
+    """Removes a release MCL downloaded. Horizon refuses to remove its selected one, so MCL does that itself."""
+    tag = tag_of(item["version"])
+    try:
+        _query("remove", tag)
+    except RustError as e:
+        folder = item.get("release_dir", "")
+        if "In use by Horizon." not in str(e) or os.path.basename(folder) != tag:
+            raise
+        shutil.rmtree(folder)
+
+
+def delete(settings, item):
+    """Removes the instance (its folder goes to the Trash) and the release if MCL downloaded it and nothing else uses it."""
+    others = [i for i in settings.get("explicitly_installed", []) if i is not item and i != item]
+    failed = []
+    name = item.get("horizon")
+    try:
+        if name and not any(o.get("horizon") == name for o in others) and _instance(name):
+            _query("instance", "delete", name)
+        shared = any(o.get("version") == item["version"] for o in others)
+        if item.get("fetched") and not shared and tag_of(item["version"]) in installed_tags():
+            _remove_release(item)
+            downloaded = settings.get("rust_downloaded", [])
+            settings["rust_downloaded"] = [t for t in downloaded if t != tag_of(item["version"])]
+    except (RustError, OSError) as e:
+        failed.append((item["name"], str(e)))
+    if not failed and item in settings.get("explicitly_installed", []):
+        settings["explicitly_installed"].remove(item)
+    return failed

@@ -7,6 +7,22 @@ from mcl_launcher.instance_manager import prepare_instance
 from mcl_launcher.metadata_repair import repair_version_metadata
 
 from mcl_launcher.versions import resolve_local_version_id
+from mcl_launcher import rust
+
+def install_rust_version(item, settings, minecraft_dir):
+    """Installs a Rust edition. A failed or cancelled install leaves no entry behind."""
+    installed = settings.setdefault("explicitly_installed", [])
+    print(f"\n\033[1;35mINSTALLING RUST EDITION: {rust.tag_of(item['version'])}\033[0m\n")
+    done = False
+    try:
+        rust.install(item, settings, minecraft_dir)
+        done = True
+    except (rust.RustError, OSError, subprocess.SubprocessError) as e:
+        print(f"\n\033[1;31mError during installation: {e}\033[0m")
+        input("Press Enter to return...")
+    finally:
+        if not done and item in installed:
+            installed.remove(item)
 
 def install_game_version(version_name, settings, minecraft_dir=None):
     """
@@ -24,6 +40,10 @@ def install_game_version(version_name, settings, minecraft_dir=None):
         inst_id = version_name
         display_name = version_name
         
+    if rust.is_rust(ver_id):
+        install_rust_version(version_name, settings, minecraft_dir)
+        return
+
     cmd = [sys.executable, "-m", "portablemc", "--main-dir", minecraft_dir]
     
     if settings.get("isolate_instances", True):
@@ -98,6 +118,12 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
         inst_id = version_name
         display_name = version_name
         
+    if rust.is_rust(ver_id):
+        item = version_name if isinstance(version_name, dict) else {
+            "name": ver_id, "version": ver_id, "id": ver_id.replace(":", "_")}
+        rust.launch(item, settings, mode)
+        return
+
     # 1. Automatically heal any metadata issues (like the javaVersion/majorVersion bug)
     repaired = repair_version_metadata(ver_id, minecraft_dir)
     if repaired:
