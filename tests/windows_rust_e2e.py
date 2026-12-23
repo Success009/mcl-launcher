@@ -5,12 +5,14 @@ It uses the installed copy of MCL and real downloads, so pytest does not collect
 import os
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.join(os.environ["LOCALAPPDATA"], "mcl-launcher"))
 
 from mcl_launcher import rust  # noqa: E402
 from mcl_launcher.config import get_minecraft_dir  # noqa: E402
 from mcl_launcher.osutil import setup_console  # noqa: E402
+from mcl_launcher.restart_watch import detach_kwargs  # noqa: E402
 
 
 def check(condition, text):
@@ -36,13 +38,21 @@ check(tag in rust.installed_tags(), "release is listed as installed")
 
 rust._play_as(settings["username"])
 print("--- play (this runner has no graphics card, so the output is only for reading)", flush=True)
+# The output goes to a file: the game is a child of the launcher and would keep a pipe open.
+log_path = os.path.join(os.environ["TEMP"], "rust-play.log")
+with open(log_path, "w", encoding="utf-8") as log:
+    game = subprocess.Popen(rust.play_command(item), stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **detach_kwargs())
 try:
-    result = subprocess.run(rust.play_command(item), capture_output=True, encoding="utf-8", errors="replace", timeout=90)
-    print("exit code", result.returncode)
-    print((result.stdout + result.stderr)[-3000:])
+    print("exit code", game.wait(timeout=90))
 except subprocess.TimeoutExpired:
     print("still running after 90 seconds")
-subprocess.run(["taskkill", "/F", "/IM", "horizon-client.exe"], capture_output=True)
+tasks = subprocess.run(["tasklist"], capture_output=True, text=True, errors="replace").stdout
+print([line.split()[:2] for line in tasks.splitlines() if "horizon" in line.lower()])
+subprocess.run(["taskkill", "/F", "/T", "/PID", str(game.pid)], capture_output=True)
+subprocess.run(["taskkill", "/F", "/T", "/IM", "horizon-client.exe"], capture_output=True)
+time.sleep(5)
+with open(log_path, encoding="utf-8", errors="replace") as log:
+    print(log.read()[-3000:])
 
 failed = rust.delete(settings, item)
 check(not failed, "delete worked %s" % failed)
