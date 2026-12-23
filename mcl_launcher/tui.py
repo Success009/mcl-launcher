@@ -414,7 +414,13 @@ def pick_rust_version():
         print(f"\n\033[1;31m{problem}\033[0m")
         input("Press Enter to return...")
         return None
-    labels = {r.get("name") or r["tag"]: r["tag"] for r in releases}
+    # Listed by Minecraft version. The date is added only when two releases share one.
+    labels = {}
+    for r in releases:
+        label = rust.minecraft_version_of(r["tag"])
+        if label in labels:
+            label = f"{label} ({r.get('date') or r['tag']})"
+        labels[label if label not in labels else r["tag"]] = r["tag"]
     chosen = run_version_picker("Rust", list(labels))
     return rust.PREFIX + labels[chosen] if chosen else None
 
