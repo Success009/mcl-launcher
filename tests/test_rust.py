@@ -97,11 +97,20 @@ class TestRustEdition(unittest.TestCase):
         query.assert_not_called()
 
     @mock.patch("mcl_launcher.tui.os.system")
-    def test_install_menu_offers_rust_first(self, _system):
+    def test_install_menu_offers_rust_second(self, _system):
         from mcl_launcher import tui
-        with mock.patch.object(tui, "read_key", side_effect=["select"]), \
+        with mock.patch.object(tui, "read_key", side_effect=["down", "select"]), \
                 mock.patch.object(tui, "pick_rust_version", return_value="rust:" + TAG):
             self.assertEqual(tui.run_install_menu({}), "rust:" + TAG)
+
+    @mock.patch("mcl_launcher.tui.os.system")
+    def test_install_menu_order_is_fabric_rust_vanilla(self, _system):
+        from mcl_launcher import tui
+        for keys, expected in ((["select"], "fabric:26.3"), (["down", "down", "select"], "26.3")):
+            with mock.patch.object(tui, "read_key", side_effect=keys), \
+                    mock.patch.object(tui, "fetch_mojang_releases", return_value=["26.3"]), \
+                    mock.patch.object(tui, "run_version_picker", return_value="26.3"):
+                self.assertEqual(tui.run_install_menu({}), expected)
 
 
 if __name__ == "__main__":

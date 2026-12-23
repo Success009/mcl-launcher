@@ -436,9 +436,9 @@ def run_install_menu(settings):
     correct and match valid Mojang/mod-loader databases.
     """
     categories = [
+        "Fabric (High Performance Loader)",
         "Rust (Minecraft in Rust)",
         "Vanilla Release (Official Mojang)",
-        "Fabric (High Performance Loader)",
         "Forge (Classic Large-Scale Mods)",
         "NeoForge (Modern Successor to Forge)",
         "Quilt (Sleek Modern Loader)",
@@ -477,7 +477,7 @@ def run_install_menu(settings):
         elif key == 'select':
             if cat_selected == 7:  # Back to Main Menu
                 return None
-            elif cat_selected == 0:  # Rust Edition
+            elif cat_selected == 1:  # Rust
                 selected_ver = pick_rust_version()
                 if selected_ver:
                     return selected_ver
@@ -513,10 +513,10 @@ def run_install_menu(settings):
                     # WHY WE MAP TO SPECIFIC PREFIXES:
                     # PortableMC parses the prefix (e.g. 'fabric:', 'forge:') to dynamically inject
                     # loader libraries during runtime startup without requiring manual local mods setups.
-                    if cat_selected == 1:
-                        return selected_ver
-                    elif cat_selected == 2:
+                    if cat_selected == 0:
                         return f"fabric:{selected_ver}"
+                    elif cat_selected == 2:
+                        return selected_ver
                     elif cat_selected == 3:
                         return f"forge:{selected_ver}"
                     elif cat_selected == 4:

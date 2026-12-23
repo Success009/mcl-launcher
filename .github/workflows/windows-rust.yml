@@ -1,0 +1,22 @@
+name: windows rust
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - mcl_launcher/rust.py
+      - tests/windows_rust_e2e.py
+      - .github/workflows/windows-rust.yml
+jobs:
+  install-rust:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MCL
+        shell: powershell
+        run: .\install.ps1
+      - name: Install, check and delete Rust with the bundled Python
+        shell: powershell
+        run: |
+          & "$env:LOCALAPPDATA\mcl-launcher\python-embed\python.exe" tests\windows_rust_e2e.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
