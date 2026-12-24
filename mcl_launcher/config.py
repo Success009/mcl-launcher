@@ -45,7 +45,8 @@ DEFAULT_SETTINGS = {
     "isolate_resourcepacks": False,
     "ram_allocation": "2G",
     "report_consent": None,
-    "forge_early_window": False
+    "forge_early_window": False,
+    "mod_auto_update": True
 }
 
 def load_settings():

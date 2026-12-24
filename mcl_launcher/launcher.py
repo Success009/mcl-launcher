@@ -148,6 +148,10 @@ def launch_game(version_name, settings, minecraft_dir=None, mode="background"):
         cmd += ["--work-dir", minecraft_dir]
         print(f"\033[90m[GLOBAL] Game workspace running globally at: {minecraft_dir}\033[0m")
         
+    # Update the author's mods (MCR, Play Together, Century) that are in this instance, before starting.
+    from mcl_launcher.mod_updater import update_mods
+    update_mods(cmd[cmd.index("--work-dir") + 1], settings)
+
     # Forge's early loading window crashes on some AMD drivers, so it is switched off unless asked for.
     if launch_ver.startswith(("forge:", "neoforge:")) and not settings.get("forge_early_window", False):
         from mcl_launcher.instance_manager import disable_forge_early_window
