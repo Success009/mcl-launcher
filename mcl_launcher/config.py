@@ -33,6 +33,12 @@ def get_config_dir():
     else:
         return os.path.expanduser("~/.config/mcl")
 
+def is_supported_system():
+    """MCL supports Windows and Linux only. MCL_ALLOW_MAC=1 is for testing on a Mac."""
+    if sys.platform == "darwin" and not os.environ.get("MCL_ALLOW_MAC"):
+        return False
+    return True
+
 CONFIG_DIR = get_config_dir()
 CONFIG_FILE = os.path.join(CONFIG_DIR, "settings.json")
 

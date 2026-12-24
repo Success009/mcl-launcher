@@ -14,6 +14,11 @@ echo -e "${CYAN}==================================================${RESET}"
 echo -e "${GREEN}        MCL LAUNCHER - SYSTEM INSTALLER           ${RESET}"
 echo -e "${CYAN}==================================================${RESET}"
 
+if [ "$(uname -s)" = "Darwin" ]; then
+    echo "MCL supports Windows and Linux only. macOS is not supported."
+    exit 1
+fi
+
 # Check for root privileges
 if [ "$EUID" -ne 0 ]; then
     echo -e "${RED}Error: This script must be run with root privileges (sudo).${RESET}"

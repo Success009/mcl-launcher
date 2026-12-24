@@ -12,6 +12,8 @@ Press `O`, choose **Rust (Minecraft in Rust)** and pick a version. The instance 
 - Windows: double-click `mcl-setup-windows.bat`. If Windows shows a warning, choose "More info", then "Run anyway".
 - Linux: run `bash mcl-setup-linux.sh` in the download folder.
 
+MCL supports Windows and Linux. macOS is not supported.
+
 Or install from a terminal:
 
 ### 🐧 Linux (Mint / Ubuntu / Debian / Arch / Fedora)
