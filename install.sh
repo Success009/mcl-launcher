@@ -14,7 +14,7 @@ echo -e "${CYAN}==================================================${RESET}"
 echo -e "${GREEN}        MCL LAUNCHER - SYSTEM INSTALLER           ${RESET}"
 echo -e "${CYAN}==================================================${RESET}"
 
-if [ "$(uname -s)" = "Darwin" ]; then
+if [ "$(uname -s)" = "Darwin" ] && [ -z "$MCL_ALLOW_MAC" ]; then
     echo "MCL supports Windows and Linux only. macOS is not supported."
     exit 1
 fi
@@ -85,6 +85,7 @@ fi
 
 # 4. Global execution wrapper
 BIN_PATH="/usr/local/bin/mcl"
+mkdir -p /usr/local/bin
 echo -e "\n${YELLOW}[4/4] Setting up global 'mcl' command wrapper at ${BIN_PATH}...${RESET}"
 cat << 'EOF' > "${BIN_PATH}"
 #!/bin/bash
