@@ -250,9 +250,6 @@ def find_or_create_instance_item(ver_id, settings):
     return new_item
 
 def main():
-    if not config.is_supported_system():
-        print("MCL supports Windows and Linux only. macOS is not supported.")
-        sys.exit(1)
     from mcl_launcher.osutil import setup_console
     setup_console()
     from mcl_launcher.reporter import install_excepthook

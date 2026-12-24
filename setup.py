@@ -2,7 +2,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="mcl-launcher",
-    version="1.5.1",
+    version="1.5.2",
     description="A fast, lightweight terminal Minecraft launcher for Linux",
     author="Success",
     packages=find_packages(),

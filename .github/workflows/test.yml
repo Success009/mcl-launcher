@@ -26,7 +26,6 @@ jobs:
   macos:
     runs-on: macos-latest
     env:
-      MCL_ALLOW_MAC: "1"
       MCL_NO_UPDATE: "1"
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +35,7 @@ jobs:
       - run: pip install pytest "portablemc>=4.4,<5" && python -m pytest -q
       - name: Install with install.sh
         run: |
-          sudo --preserve-env=MCL_ALLOW_MAC bash install.sh
+          sudo bash install.sh
           mcl --version
           mcl --help
           out=$(mcl log 999 || true); echo "$out"; echo "$out" | grep -q "does not exist"
