@@ -36,11 +36,20 @@ class TestRustEdition(unittest.TestCase):
         with mock.patch.object(rust, "installed_tags", return_value=[TAG]), \
                 mock.patch.object(rust, "_stream_prepare", return_value=output), \
                 mock.patch.object(rust, "_instance", return_value={"home": "/h"}), \
+                mock.patch.object(rust.rust_mods, "mods_folder") as mods_folder, \
                 mock.patch.object(rust, "_query"):
             rust.install(item, settings, "/mc")
+        mods_folder.assert_called_once_with("/h")
         self.assertEqual(item["name"], "26.3 (Rust) (2)")
         self.assertEqual(item["mc"], "26.3")
         self.assertEqual(item["home"], "/h")
+
+    def test_mod_left_out_of_a_build_is_an_error(self):
+        output = "Checking 1 mod\nalpha is switched off here: it has no Cargo.lock file.\n"
+        with mock.patch.object(rust, "_stream", return_value=output), \
+                mock.patch.object(rust, "ensure_builder", return_value="builder"):
+            with self.assertRaisesRegex(rust.RustError, "alpha is switched off"):
+                rust._build_mods("/mods", "instance", TAG)
 
     def test_failed_install_leaves_no_entry(self):
         item = entry()

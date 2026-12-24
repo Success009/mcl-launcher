@@ -17,10 +17,13 @@ import tarfile
 import urllib.request
 import zipfile
 
+from mcl_launcher import rust_mods
 from mcl_launcher.config import get_config_dir
 
 PREFIX = "rust:"
 RELEASES = "https://github.com/nezbut/horizon-atlas/releases/latest/download/"
+BUILDER_URL = "https://github.com/horizon-rust/horizon/releases/download/launcher%400.2.123/horizon-launcher-linux-x86_64.tar.gz"
+BUILDER_SHA256 = "abbc53360ae94e3e9613c42af239c6dc657cf36d911cc475313a5f3e1f10f1e5"
 
 
 class RustError(Exception):
@@ -92,24 +95,61 @@ def ensure_launcher():
     return path
 
 
-def _query(*args):
+def _query(*args, timeout=None):
     """Runs a launcher command quietly and returns its output."""
-    res = subprocess.run([ensure_launcher(), *args], capture_output=True, encoding="utf-8", errors="replace")
+    res = subprocess.run([ensure_launcher(), *args], capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
     if res.returncode != 0:
         raise RustError((res.stderr or res.stdout).strip() or f"horizon-atlas {args[0]} failed")
     return res.stdout
 
 
-def _json(*args):
+def _json(*args, timeout=None):
     try:
-        return json.loads(_query(*args, "--json"))
+        return json.loads(_query(*args, "--json", timeout=timeout))
     except ValueError:
         raise RustError(f"horizon-atlas {args[0]} gave an answer MCL cannot read.")
 
 
-def _stream(*args):
+def ensure_builder():
+    """
+    The program that compiles mods. horizon-atlas cannot read the build files of newer Nightlies, so on
+    Linux x86-64 this is Horizon's own launcher, pinned and checksum-checked.
+    """
+    if not (sys.platform.startswith("linux") and platform.machine().lower() in ("x86_64", "amd64")):
+        return ensure_launcher()
+    path = os.path.join(get_config_dir(), "horizon", "builder", "horizon-launcher")
+    if os.path.isfile(path):
+        return path
+    print("Downloading the Horizon mod builder (first time only)...")
+    try:
+        data = _fetch(BUILDER_URL)
+    except OSError as e:
+        raise RustError(f"Could not download the mod builder: {e}")
+    if hashlib.sha256(data).hexdigest() != BUILDER_SHA256:
+        raise RustError("The downloaded mod builder failed its checksum check.")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        member = next(m for m in archive.getmembers() if os.path.basename(m.name) == "horizon-launcher")
+        program = archive.extractfile(member).read()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "wb") as f:
+        f.write(program)
+    os.chmod(path + ".tmp", 0o755)
+    os.replace(path + ".tmp", path)
+    return path
+
+
+def _build_mods(folder, name, tag):
+    output = _stream("native-build", folder, "--instance", name, "--version", tag, "--trust-native-code",
+                     program=ensure_builder())
+    # The builder succeeds even when it leaves a mod out, so that has to be caught here.
+    off = [line.strip() for line in output.splitlines() if " is switched off here" in line]
+    if off:
+        raise RustError(" ".join(off))
+
+
+def _stream(*args, program=None):
     """Runs a launcher command, showing its progress, and returns what it printed."""
-    proc = subprocess.Popen([ensure_launcher(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+    proc = subprocess.Popen([program or ensure_launcher(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
     lines = []
     for line in proc.stdout:
         print(line, end="", flush=True)
@@ -125,13 +165,36 @@ def available_releases():
 
 
 def installed_tags():
-    """Installed release tags. Works offline, and never downloads the launcher."""
+    """Installed release tags, or None if the launcher does not answer. Works offline, and never downloads it."""
     if not find_launcher():
         return []
     try:
-        return _json("versions", "--installed").get("installed", [])
+        return _json("versions", "--installed", timeout=10).get("installed", [])
+    except subprocess.TimeoutExpired:
+        print("The Rust launcher is not answering. Rust versions are listed without checking them.")
+        return None
     except (RustError, OSError):
         return []
+
+
+def is_installed(item):
+    """Whether this item's release is on disk. Reads the folder, so the menu never waits for the launcher."""
+    release = item.get("release_dir") if isinstance(item, dict) else None
+    return os.path.isdir(release) if release else True
+
+
+def built_version(item):
+    """The mod build the item's instance plays ("native-..."), or None. Read from the launcher's own file."""
+    release = item.get("release_dir")
+    if not release:
+        return None
+    path = os.path.join(os.path.dirname(os.path.dirname(release)), "instances.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            version = json.load(f)["instances"][item["horizon"]]["version"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return version if str(version).startswith("native-") else None
 
 
 def _instance(name):
@@ -150,7 +213,7 @@ def unique_name(base, settings, item):
 def install(item, settings, minecraft_dir):
     """Downloads the release, prepares it from Minecraft's own files and names the MCL instance."""
     tag = tag_of(item["version"])
-    if tag not in installed_tags():
+    if tag not in (installed_tags() or []):
         _stream("install", tag)
         # Kept in the settings, so it is still known if preparing fails and is tried again.
         settings.setdefault("rust_downloaded", []).append(tag)
@@ -169,6 +232,8 @@ def install(item, settings, minecraft_dir):
         _query("instance", "version", name, tag)
         item["horizon"] = name
         item["home"] = (_instance(name) or {}).get("home", "")
+        if item["home"]:
+            rust_mods.mods_folder(item["home"])
 
     item["mc"] = mc
     item["name"] = unique_name(f"{mc or tag} (Rust)", settings, item)
@@ -212,13 +277,38 @@ def _play_as(username):
 
 
 def play_command(item):
-    cmd = [ensure_launcher(), "play", "--version", tag_of(item["version"])]
+    # A mod build is its own "native-..." version on the instance. Asking for the plain release would skip the mods.
+    version = (item.get("horizon") and built_version(item)) or tag_of(item["version"])
+    cmd = [ensure_launcher(), "play", "--version", version]
     if item.get("horizon"):
         cmd += ["--instance", item["horizon"]]
     return cmd
 
 
+def sync_mods(item):
+    """Builds what is in the instance's mods folder, if it changed since the last launch."""
+    name = item.get("horizon")
+    if not name:
+        return
+    home = item.get("home") or (_instance(name) or {}).get("home")
+    if not home:
+        return
+    tag = tag_of(item["version"])
+    rust_mods.sync(
+        home, tag,
+        current=lambda: built_version(item),
+        build=lambda folder: _build_mods(folder, name, tag),
+        reset=lambda: _query("instance", "version", name, tag))
+
+
 def launch(item, settings, mode="background"):
+    try:
+        sync_mods(item)
+    except (RustError, rust_mods.ModError, OSError) as e:
+        print(f"\033[1;31mCould not load the mods for {item['name']}: {e}\033[0m")
+        if sys.stdin.isatty():
+            input("Fix or remove the zip in the mods folder. Press Enter to go back.")
+        return
     try:
         _play_as(settings.get("username", "Player"))
         cmd = play_command(item)
@@ -258,7 +348,7 @@ def delete(settings, item):
         if name and not any(o.get("horizon") == name for o in others) and _instance(name):
             _query("instance", "delete", name)
         shared = any(o.get("version") == item["version"] for o in others)
-        if item.get("fetched") and not shared and tag_of(item["version"]) in installed_tags():
+        if item.get("fetched") and not shared and tag_of(item["version"]) in (installed_tags() or []):
             _remove_release(item)
             downloaded = settings.get("rust_downloaded", [])
             settings["rust_downloaded"] = [t for t in downloaded if t != tag_of(item["version"])]

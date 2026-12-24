@@ -188,13 +188,10 @@ def get_local_versions(minecraft_dir, settings):
             pass
 
     valid_versions = [ ]
-    rust_tags = None
     for item in settings["explicitly_installed"]:
         ver_id = item["version"] if isinstance(item, dict) else item
         if rust.is_rust(ver_id):
-            if rust_tags is None:
-                rust_tags = rust.installed_tags()
-            on_disk = rust.tag_of(ver_id) in rust_tags
+            on_disk = rust.is_installed(item)
         else:
             on_disk = exists_on_disk(ver_id, installed_folders)
         if on_disk:
