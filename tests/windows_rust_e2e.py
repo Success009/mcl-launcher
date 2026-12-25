@@ -25,13 +25,15 @@ setup_console()
 releases = rust.available_releases()
 check(releases, "a Rust release is built for Windows")
 tag = releases[0]["tag"]
-mc = rust.minecraft_version_of(tag)
 item = {"name": "rust:" + tag, "version": "rust:" + tag, "id": "rust_" + tag}
 settings = {"explicitly_installed": [item], "username": "MclTest"}
 
 rust.install(item, settings, get_minecraft_dir())
+mc = item["mc"]
+check(mc and mc[0].isdigit(), "Minecraft version was read from the prepare output: " + mc)
 check(item["name"] == mc + " (Rust)", "instance is named " + item["name"])
-check(item["mc"] == mc, "Minecraft version was read from the prepare output")
+check(os.path.isfile(os.path.join(get_minecraft_dir(), "versions", mc, mc + ".jar")),
+      "Minecraft %s is on disk" % mc)
 check(os.path.isdir(item["release_dir"]), "release folder found: " + item["release_dir"])
 check(os.path.isdir(item["home"]), "instance folder found: " + item["home"])
 check(tag in rust.installed_tags(), "release is listed as installed")
