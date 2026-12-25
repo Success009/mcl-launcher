@@ -155,7 +155,9 @@ def _stream(*args, program=None):
         print(line, end="", flush=True)
         lines.append(line)
     if proc.wait() != 0:
-        raise RustError(f"horizon-atlas {args[0]} failed (exit code {proc.returncode}).")
+        error = RustError(f"horizon-atlas {args[0]} failed (exit code {proc.returncode}).")
+        error.output = "".join(lines)  # what the launcher printed, so the caller can read the reason
+        raise error
     return "".join(lines)
 
 
@@ -239,18 +241,28 @@ def install(item, settings, minecraft_dir):
     item["name"] = unique_name(f"{mc or tag} (Rust)", settings, item)
 
 
+def missing_minecraft(output):
+    """The Minecraft version Horizon says it cannot find ("Minecraft 26.4.1 was not found"), else None."""
+    found = re.search(r"Minecraft (\d+(?:\.\d+)+) was not found", output or "")
+    return found.group(1) if found else None
+
+
 def _stream_prepare(tag, minecraft_dir):
     """Prepare needs a Minecraft install. If it has none that fits, MCL fetches that version and retries."""
     args = ("prepare", "--version", tag, "--minecraft", minecraft_dir)
-    try:
-        return _stream(*args)
-    except RustError:
-        needed = minecraft_version_of(tag)
-        if os.path.isfile(os.path.join(minecraft_dir, "versions", needed, needed + ".jar")):
-            raise
-        print(f"Downloading Minecraft {needed}, which this release is built from...")
-        subprocess.run([sys.executable, "-m", "portablemc", "--main-dir", minecraft_dir, "start", needed, "--dry"], check=True)
-        return _stream(*args)
+    fetched = set()
+    while True:
+        try:
+            return _stream(*args)
+        except RustError as e:
+            # Horizon names the exact version it needs. The patch notes are only a fallback, because
+            # they can be missing or wrong, and then a player who has some other version never gets this one.
+            needed = missing_minecraft(getattr(e, "output", "")) or minecraft_version_of(tag)
+            if needed in fetched or os.path.isfile(os.path.join(minecraft_dir, "versions", needed, needed + ".jar")):
+                raise
+            fetched.add(needed)
+            print(f"Downloading Minecraft {needed}, which this release is built from...")
+            subprocess.run([sys.executable, "-m", "portablemc", "--main-dir", minecraft_dir, "start", needed, "--dry"], check=True)
 
 
 def minecraft_version_of(tag):
