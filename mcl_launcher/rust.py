@@ -24,6 +24,8 @@ PREFIX = "rust:"
 RELEASES = "https://github.com/nezbut/horizon-atlas/releases/latest/download/"
 BUILDER_URL = "https://github.com/horizon-rust/horizon/releases/download/launcher%400.2.123/horizon-launcher-linux-x86_64.tar.gz"
 BUILDER_SHA256 = "abbc53360ae94e3e9613c42af239c6dc657cf36d911cc475313a5f3e1f10f1e5"
+# Horizon's source states which Minecraft version it is built from. A release tag ends in its commit.
+VERSION_SOURCE = "https://raw.githubusercontent.com/horizon-rust/horizon/{}/crates/horizon-core/src/version.rs"
 
 
 class RustError(Exception):
@@ -58,9 +60,9 @@ def find_launcher():
     return None
 
 
-def _fetch(url):
+def _fetch(url, timeout=60):
     req = urllib.request.Request(url, headers={"User-Agent": "MCL-Launcher"})
-    with urllib.request.urlopen(req, timeout=60) as response:
+    with urllib.request.urlopen(req, timeout=timeout) as response:
         return response.read()
 
 
@@ -255,8 +257,8 @@ def _stream_prepare(tag, minecraft_dir):
         try:
             return _stream(*args)
         except RustError as e:
-            # Horizon names the exact version it needs. The patch notes are only a fallback, because
-            # they can be missing or wrong, and then a player who has some other version never gets this one.
+            # Horizon names the exact version it needs. Our own lookup is only a fallback, because it
+            # can fail or be wrong, and then a player who has some other version never gets this one.
             needed = missing_minecraft(getattr(e, "output", "")) or minecraft_version_of(tag)
             if not needed or needed in fetched or os.path.isfile(os.path.join(minecraft_dir, "versions", needed, needed + ".jar")):
                 raise
@@ -266,7 +268,16 @@ def _stream_prepare(tag, minecraft_dir):
 
 
 def minecraft_version_of(tag):
-    """The Minecraft version a release is built from, read from its patch notes. None if they do not say."""
+    """The Minecraft version a release is built from: from its source, else its patch notes, else None."""
+    commit = tag.rsplit("-", 1)[-1]
+    if re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        try:
+            source = _fetch(VERSION_SOURCE.format(commit), timeout=10).decode("utf-8", "replace")
+        except OSError:
+            source = ""
+        found = re.search(r'VERSION_ID: &str = "([0-9][\w.\-]*)"', source)
+        if found:
+            return found.group(1)
     try:
         text = _query("notes", tag)
     except RustError:

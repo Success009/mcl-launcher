@@ -28,6 +28,14 @@ class TestRustPicker(unittest.TestCase):
             self.assertEqual(tui.pick_rust_version(), "rust:nightly-b")
         self.assertEqual(picker.call_args[0][1], ["Nightly 2026-12-25"])
 
+    def test_the_version_is_read_from_the_releases_source(self):
+        with mock.patch.object(rust, "_fetch", return_value=b'pub const VERSION_ID: &str = "26.4.1";') as fetch:
+            self.assertEqual(rust.minecraft_version_of("nightly-2026-12-25-0342a42"), "26.4.1")
+        self.assertIn("/0342a42/", fetch.call_args[0][0])
+        with mock.patch.object(rust, "_fetch", side_effect=OSError), \
+                mock.patch.object(rust, "_query", return_value=""):
+            self.assertIsNone(rust.minecraft_version_of("nightly-2026-12-25-0342a42"))
+
     def test_releases_sharing_a_version_stay_apart(self):
         releases = [{"tag": "nightly-b", "date": "2026-12-20"}, {"tag": "nightly-a", "date": "2026-12-19"}]
         picker, result = self.pick(releases, 1)
