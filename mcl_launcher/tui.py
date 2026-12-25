@@ -414,10 +414,11 @@ def pick_rust_version():
         print(f"\n\033[1;31m{problem}\033[0m")
         input("Press Enter to return...")
         return None
-    # Listed by Minecraft version. The date is added only when two releases share one.
+    # Listed by Minecraft version, or as "Nightly <date>" when the patch notes do not name one.
+    # The date is added only when two releases share a label.
     labels = {}
     for r in releases:
-        label = rust.minecraft_version_of(r["tag"])
+        label = rust.minecraft_version_of(r["tag"]) or (r.get("name") or r["tag"]).split(" · ")[0]
         if label in labels:
             label = f"{label} ({r.get('date') or r['tag']})"
         labels[label if label not in labels else r["tag"]] = r["tag"]

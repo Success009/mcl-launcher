@@ -258,7 +258,7 @@ def _stream_prepare(tag, minecraft_dir):
             # Horizon names the exact version it needs. The patch notes are only a fallback, because
             # they can be missing or wrong, and then a player who has some other version never gets this one.
             needed = missing_minecraft(getattr(e, "output", "")) or minecraft_version_of(tag)
-            if needed in fetched or os.path.isfile(os.path.join(minecraft_dir, "versions", needed, needed + ".jar")):
+            if not needed or needed in fetched or os.path.isfile(os.path.join(minecraft_dir, "versions", needed, needed + ".jar")):
                 raise
             fetched.add(needed)
             print(f"Downloading Minecraft {needed}, which this release is built from...")
@@ -266,13 +266,13 @@ def _stream_prepare(tag, minecraft_dir):
 
 
 def minecraft_version_of(tag):
-    """The Minecraft version a release is built from, read from its patch notes."""
+    """The Minecraft version a release is built from, read from its patch notes. None if they do not say."""
     try:
         text = _query("notes", tag)
     except RustError:
         text = ""
     found = re.search(r"(?:Minecraft(?: Java Edition)?|Java Edition)\s+(\d+\.\d+(?:\.\d+)?)", text)
-    return found.group(1) if found else "26.3"
+    return found.group(1) if found else None
 
 
 def offline_name(username):
