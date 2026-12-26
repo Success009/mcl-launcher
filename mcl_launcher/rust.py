@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.request
 import zipfile
 
@@ -26,6 +27,16 @@ BUILDER_URL = "https://github.com/horizon-rust/horizon/releases/download/launche
 BUILDER_SHA256 = "abbc53360ae94e3e9613c42af239c6dc657cf36d911cc475313a5f3e1f10f1e5"
 # Horizon's source states which Minecraft version it is built from. A release tag ends in its commit.
 VERSION_SOURCE = "https://raw.githubusercontent.com/horizon-rust/horizon/{}/crates/horizon-core/src/version.rs"
+# 26.3, for playing with people on it. Horizon's launchers no longer offer this build, but its files are
+# still published, so MCL installs it itself and checks them against the checksums below.
+KEPT_TAG = "nightly-2026-12-20-c666da0"
+KEPT_RELEASE = {"tag": KEPT_TAG, "name": "Nightly 2026-12-20 · c666da0", "date": "2026-12-20", "available_here": True}
+KEPT_URL = "https://github.com/horizon-rust/horizon/releases/download/nightly-2026-12-20/"
+KEPT_SHA256 = {
+    "horizon-linux-x86_64.tar.gz": "8c3bbbec807e5b5c3685436afee7d4112fdf83657eb3982ca9b8c0fe3a0d02bc",
+    "horizon-windows-x64.zip": "0bc9b6953a1de74ce973a91fd2e025158d3552fa7a0dfa10c295c5a40a8def4b",
+    "horizon-windows-arm64.zip": "6c008cc50e98e09abe6a3e083916980f7ced683bb504c58cd7a71362ca40c568",
+}
 
 
 class RustError(Exception):
@@ -164,8 +175,92 @@ def _stream(*args, program=None):
 
 
 def available_releases():
-    """Releases that have a build for this computer, newest first."""
-    return [r for r in _json("versions") if r.get("available_here")]
+    """Releases that have a build for this computer, newest first, and the kept 26.3."""
+    releases = [r for r in _json("versions") if r.get("available_here")]
+    if _kept_asset() and all(r["tag"] != KEPT_TAG for r in releases):
+        releases.append(dict(KEPT_RELEASE))
+    return releases
+
+
+def _kept_asset():
+    """The kept release's file for this computer, or None."""
+    machine = platform.machine().lower()
+    if sys.platform.startswith("linux") and machine in ("x86_64", "amd64"):
+        return "horizon-linux-x86_64.tar.gz"
+    if sys.platform.startswith("win"):
+        return f"horizon-windows-{'arm64' if machine == 'arm64' else 'x64'}.zip"
+    return None
+
+
+def _versions_dir():
+    """Where the Rust launcher keeps its installed versions."""
+    home = os.environ.get("HORIZON_LAUNCHER_HOME")
+    if not home:
+        if sys.platform.startswith("win"):
+            base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
+        else:
+            base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+        home = os.path.join(base, "horizon-launcher")
+    return os.path.join(home, "versions")
+
+
+def _download(url, path):
+    """Saves url to path, showing progress, and returns its SHA-256."""
+    req = urllib.request.Request(url, headers={"User-Agent": "MCL-Launcher"})
+    digest, done, shown = hashlib.sha256(), 0, -1
+    with urllib.request.urlopen(req, timeout=60) as response, open(path, "wb") as f:
+        total = int(response.headers.get("Content-Length") or 0)
+        while True:
+            block = response.read(65536)
+            if not block:
+                break
+            f.write(block)
+            digest.update(block)
+            done += len(block)
+            percent = done * 100 // total if total else 0
+            if percent >= shown + 10:
+                shown = percent
+                print(f"  {done // 1048576} MB ({percent}%)", flush=True)
+    return digest.hexdigest()
+
+
+def _unpack(archive, folder):
+    if archive.endswith(".zip"):
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(folder)
+        return
+    with tarfile.open(archive, mode="r:gz") as t:
+        t.extractall(folder, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+
+
+def _install_kept():
+    """Puts the kept release where the Rust launcher looks, the way it installs one itself."""
+    asset = _kept_asset()
+    if not asset:
+        raise RustError("This Rust version is not built for this computer.")
+    ensure_launcher()
+    versions = _versions_dir()
+    os.makedirs(versions, exist_ok=True)
+    target = os.path.join(versions, KEPT_TAG)
+    work = tempfile.mkdtemp(prefix=".mcl-", dir=versions)
+    try:
+        print("Downloading Rust 26.3...")
+        archive = os.path.join(work, asset)
+        if _download(KEPT_URL + asset, archive) != KEPT_SHA256[asset]:
+            raise RustError("The downloaded Rust 26.3 failed its checksum check.")
+        _unpack(archive, work)
+        unpacked = os.path.join(work, asset.replace(".tar.gz", "").replace(".zip", ""))
+        # A folder without the mark is left over from an install that did not finish.
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.rename(unpacked, target)
+        with open(os.path.join(target, ".installed"), "w"):
+            pass
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if KEPT_TAG not in (installed_tags() or []):
+        shutil.rmtree(target, ignore_errors=True)
+        raise RustError("The Rust launcher does not see the downloaded 26.3. Its data folder may have been moved.")
 
 
 def installed_tags():
@@ -218,7 +313,10 @@ def install(item, settings, minecraft_dir):
     """Downloads the release, prepares it from Minecraft's own files and names the MCL instance."""
     tag = tag_of(item["version"])
     if tag not in (installed_tags() or []):
-        _stream("install", tag)
+        if tag == KEPT_TAG:
+            _install_kept()
+        else:
+            _stream("install", tag)
         # Kept in the settings, so it is still known if preparing fails and is tried again.
         settings.setdefault("rust_downloaded", []).append(tag)
     item["fetched"] = tag in settings.get("rust_downloaded", [])
