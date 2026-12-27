@@ -83,8 +83,11 @@ def read_key():
     else:
         import tty
         import termios
-        fd = sys.stdin.fileno()
-        old_settings = termios.tcgetattr(fd)
+        try:
+            fd = sys.stdin.fileno()
+            old_settings = termios.tcgetattr(fd)
+        except (OSError, termios.error):
+            return None
         try:
             tty.setraw(fd)
             ch = sys.stdin.read(1)

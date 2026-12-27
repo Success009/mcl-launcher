@@ -310,6 +310,10 @@ def main():
             launch_game(new_item, settings, minecraft_dir, mode="foreground")
         return
 
+    if not sys.stdin.isatty():
+        print("mcl: the interactive launcher needs a terminal; pass a version, for example: mcl <version>", file=sys.stderr)
+        return 1
+
     while True:
         local_versions = get_local_versions(minecraft_dir, settings)
         selected_res = run_tui(local_versions, settings, config.save_settings)
